@@ -1,25 +1,15 @@
 package fr.coloc.api.receipt;
 
-import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.PositiveOrZero;
+import io.swagger.v3.oas.annotations.media.Schema;
 
-/**
- * Ticket d'achat d'un produit.
- *
- * @param productId  identifiant du produit acheté
- * @param roommateId identifiant du colocataire acheteur
- * @param date       date ISO-8601 (ex. {@code 2026-09-28T10:04:19.909Z} ; les anciennes données contiennent aussi {@code 2026-09-23})
- */
+/** Ticket d'achat, créé automatiquement à chaque achat de produit. */
 public record Receipt(
-        @NotBlank String productId,
-        @NotNull Integer roommateId,
-        @NotNull @PositiveOrZero BigDecimal price,
-        String date) {
-
-    public Receipt withDate(String newDate) {
-        return new Receipt(productId, roommateId, price, newDate);
-    }
+        UUID id,
+        @Schema(description = "Lot acheté (il peut avoir été entièrement consommé depuis)") UUID productId,
+        @Schema(example = "2") int roommateId,
+        @Schema(description = "Prix payé, en centimes", example = "499") int priceCents,
+        Instant purchasedAt) {
 }

@@ -1,6 +1,8 @@
 package fr.coloc.api.product;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.function.UnaryOperator;
 
 import fr.coloc.api.common.storage.JsonFileStore;
@@ -9,7 +11,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class ProductRepository {
 
-    static final String COLLECTION = "products";
+    public static final String COLLECTION = "products";
 
     private final JsonFileStore store;
 
@@ -21,8 +23,12 @@ public class ProductRepository {
         return store.readAll(COLLECTION, Product.class);
     }
 
-    public List<Product> save(Product product) {
-        return store.append(COLLECTION, Product.class, product);
+    public Optional<Product> findById(UUID id) {
+        return findAll().stream().filter(p -> p.id().equals(id)).findFirst();
+    }
+
+    public void save(Product product) {
+        store.append(COLLECTION, Product.class, product);
     }
 
     /** Applique une transformation atomique sur l'ensemble des produits. */

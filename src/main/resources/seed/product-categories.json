@@ -2,61 +2,61 @@
   {
     "id": 1,
     "name": "Papier toilette",
-    "unite": "rouleaux",
-    "treshold": 10
+    "unit": "rouleaux",
+    "threshold": 10
   },
   {
     "id": 2,
     "name": "Sacs poubelle",
-    "unite": "sacs",
-    "treshold": 6
+    "unit": "sacs",
+    "threshold": 6
   },
   {
     "id": 3,
     "name": "Produit vaisselle",
-    "unite": "flacon",
-    "treshold": 2
+    "unit": "flacon",
+    "threshold": 2
   },
   {
     "id": 4,
     "name": "Éponges",
-    "unite": "unités",
-    "treshold": 3
+    "unit": "unités",
+    "threshold": 3
   },
   {
     "id": 5,
     "name": "Désodorisant toilette",
-    "unite": "unités",
-    "treshold": 2
+    "unit": "unités",
+    "threshold": 2
   },
   {
     "id": 6,
     "name": "Savon évier salle de bain",
-    "unite": "flacon",
-    "treshold": 2
+    "unit": "flacon",
+    "threshold": 2
   },
   {
     "id": 7,
     "name": "Sopalin",
-    "unite": "rouleaux",
-    "treshold": 2
+    "unit": "rouleaux",
+    "threshold": 2
   },
   {
     "id": 8,
     "name": "Film plastique",
-    "unite": "rouleau",
-    "treshold": 1
+    "unit": "rouleau",
+    "threshold": 1
   },
   {
     "id": 9,
     "name": "Film cuisson",
-    "unite": "rouleau",
-    "treshold": 1
+    "unit": "rouleau",
+    "threshold": 1
   },
   {
     "id": 10,
     "name": "Film aluminium",
-    "unite": "rouleau",
-    "treshold": 1
+    "unit": "rouleau",
+    "threshold": 1
   }
 ]

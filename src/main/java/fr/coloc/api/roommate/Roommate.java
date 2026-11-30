@@ -1,9 +1,11 @@
 package fr.coloc.api.roommate;
 
-/**
- * Colocataire.
- *
- * @param color nom du token de couleur Tailwind côté frontend
- */
-public record Roommate(int id, String name, String initial, String color) {
+import io.swagger.v3.oas.annotations.media.Schema;
+
+/** Colocataire. */
+public record Roommate(
+        @Schema(example = "1") int id,
+        @Schema(example = "Joya") String name,
+        @Schema(example = "J") String initial,
+        @Schema(description = "Nom du token de couleur Tailwind côté frontend", example = "joya") String color) {
 }

@@ -8,7 +8,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class ReminderRepository {
 
-    static final String COLLECTION = "reminders";
+    public static final String COLLECTION = "reminders";
 
     private final JsonFileStore store;
 
@@ -16,7 +16,7 @@ public class ReminderRepository {
         this.store = store;
     }
 
-    public List<String> findAll() {
-        return store.readAll(COLLECTION, String.class);
+    public List<Reminder> findAll() {
+        return store.readAll(COLLECTION, Reminder.class);
     }
 }

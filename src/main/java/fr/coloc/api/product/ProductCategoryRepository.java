@@ -1,6 +1,7 @@
 package fr.coloc.api.product;
 
 import java.util.List;
+import java.util.Optional;
 
 import fr.coloc.api.common.storage.JsonFileStore;
 import org.springframework.stereotype.Repository;
@@ -8,7 +9,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class ProductCategoryRepository {
 
-    static final String COLLECTION = "product-categories";
+    public static final String COLLECTION = "product-categories";
 
     private final JsonFileStore store;
 
@@ -18,5 +19,9 @@ public class ProductCategoryRepository {
 
     public List<ProductCategory> findAll() {
         return store.readAll(COLLECTION, ProductCategory.class);
+    }
+
+    public Optional<ProductCategory> findById(int id) {
+        return findAll().stream().filter(c -> c.id() == id).findFirst();
     }
 }

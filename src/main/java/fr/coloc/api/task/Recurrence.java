@@ -1,25 +1,18 @@
 package fr.coloc.api.task;
 
-import com.fasterxml.jackson.annotation.JsonValue;
+import io.swagger.v3.oas.annotations.media.Schema;
 
-/** Fréquence de réinitialisation / réassignation d'une tâche. */
+/** Fréquence de réinitialisation et de réassignation automatiques d'une tâche. */
+@Schema(description = """
+        - `DAILY` : tous les jours à 6h
+        - `WEEKLY` : le lundi à 7h
+        - `BIWEEKLY` : le lundi à 7h, semaines ISO paires
+        - `MONTHLY` : le 1er du mois à 1h
+        - `QUARTERLY` : le 1er janvier, avril, juillet et octobre à 1h""")
 public enum Recurrence {
-    QUOTIDIEN("quotidien"),
-    HEBDO("hebdo"),
-    BI_HEBDO("bi-hebdo"),
-    MENSUEL("mensuel"),
-    TRI_MENSUEL("tri-mensuel"),
-    /** Valeur de test : jamais planifiée. */
-    TEST("test");
-
-    private final String value;
-
-    Recurrence(String value) {
-        this.value = value;
-    }
-
-    @JsonValue
-    public String value() {
-        return value;
-    }
+    DAILY,
+    WEEKLY,
+    BIWEEKLY,
+    MONTHLY,
+    QUARTERLY
 }

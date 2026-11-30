@@ -1,7 +1,6 @@
 package fr.coloc.api.common.storage;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -16,11 +15,6 @@ import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 import fr.coloc.api.config.ColocProperties;
-import jakarta.annotation.PostConstruct;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.core.io.Resource;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JavaType;
 import tools.jackson.databind.json.JsonMapper;
@@ -28,18 +22,11 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Stockage de collections JSON dans des fichiers {@code <dataDir>/<collection>.json}.
  * <p>
- * Reprend le fonctionnement de {@code utils/json.ts} de la v1, avec en plus :
- * <ul>
- *     <li>un verrou par fichier pour éviter les écritures concurrentes (requêtes HTTP + tâches planifiées) ;</li>
- *     <li>une écriture atomique (fichier temporaire puis déplacement) pour ne jamais laisser un fichier tronqué ;</li>
- *     <li>l'initialisation des fichiers manquants depuis {@code classpath:seed/}.</li>
- * </ul>
+ * Chaque fichier est protégé par un verrou (requêtes HTTP et tâches planifiées peuvent écrire en même temps)
+ * et réécrit de manière atomique (fichier temporaire puis déplacement) pour ne jamais être laissé tronqué.
  */
 @Component
 public class JsonFileStore {
-
-    private static final Logger log = LoggerFactory.getLogger(JsonFileStore.class);
-    private static final String SEED_LOCATION = "classpath:seed/*.json";
 
     private final Path dataDir;
     private final JsonMapper jsonMapper;
@@ -50,20 +37,12 @@ public class JsonFileStore {
         this.jsonMapper = jsonMapper;
     }
 
-    @PostConstruct
-    void initialiseDataDirectory() throws IOException {
-        Files.createDirectories(dataDir);
-        Resource[] seeds = new PathMatchingResourcePatternResolver().getResources(SEED_LOCATION);
-        for (Resource seed : seeds) {
-            Path target = dataDir.resolve(seed.getFilename());
-            if (Files.notExists(target)) {
-                try (InputStream in = seed.getInputStream()) {
-                    Files.copy(in, target);
-                }
-                log.info("Fichier de données initialisé : {}", target);
-            }
-        }
-        log.info("Répertoire de données : {}", dataDir);
+    public Path dataDir() {
+        return dataDir;
+    }
+
+    public boolean exists(String collection) {
+        return Files.exists(fileOf(collection));
     }
 
     /** Lit toute la collection. */
@@ -71,16 +50,25 @@ public class JsonFileStore {
         return withLock(collection, () -> read(collection, listType(elementType)));
     }
 
-    /** Ajoute un élément à la collection et renvoie la collection mise à jour. */
-    public <T> List<T> append(String collection, Class<T> elementType, T element) {
-        return update(collection, elementType, items -> {
+    /** Ajoute un élément à la collection. */
+    public <T> void append(String collection, Class<T> elementType, T element) {
+        update(collection, elementType, items -> {
             items.add(element);
             return items;
         });
     }
 
+    /** Remplace tout le contenu de la collection. */
+    public void replaceAll(String collection, List<?> items) {
+        withLock(collection, () -> {
+            write(collection, items);
+            return null;
+        });
+    }
+
     /**
      * Lit, transforme puis réécrit la collection de manière atomique (sous verrou).
+     * Si la transformation lève une exception, le fichier n'est pas modifié.
      *
      * @return la collection telle qu'elle a été écrite
      */
@@ -111,9 +99,9 @@ public class JsonFileStore {
 
     private void write(String collection, List<?> items) {
         Path file = fileOf(collection);
+        // Nom fixe : l'appel se fait sous le verrou de la collection, donc sans concurrence
+        Path tmp = dataDir.resolve(collection + ".json.tmp");
         try {
-            // Nom fixe : l'appel se fait sous le verrou de la collection, donc sans concurrence
-            Path tmp = dataDir.resolve(collection + ".json.tmp");
             try {
                 jsonMapper.writeValue(tmp.toFile(), items);
                 try {

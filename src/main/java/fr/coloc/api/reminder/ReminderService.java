@@ -13,7 +13,7 @@ public class ReminderService {
         this.repository = repository;
     }
 
-    public List<String> findAll() {
+    public List<Reminder> findAll() {
         return repository.findAll();
     }
 }

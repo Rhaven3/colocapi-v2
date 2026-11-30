@@ -2,6 +2,8 @@ package fr.coloc.api.task;
 
 import java.util.List;
 
+import fr.coloc.api.common.error.NotFoundException;
+import fr.coloc.api.roommate.Roommate;
 import fr.coloc.api.roommate.RoommateService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,21 +26,31 @@ public class TaskService {
         return repository.findAll();
     }
 
-    /**
-     * Inverse l'état « fait » d'une tâche.
-     *
-     * @return la liste complète des tâches (comportement de la v1)
-     */
-    public List<Task> toggle(int id) {
-        if (repository.findAll().stream().noneMatch(t -> t.id() == id)) {
-            throw new TaskNotFoundException(id);
+    public Task findById(int id) {
+        return repository.findById(id).orElseThrow(() -> notFound(id));
+    }
+
+    /** Applique un JSON Merge Patch : seuls les champs présents dans la requête sont modifiés. */
+    public Task update(int id, UpdateTaskRequest request) {
+        findById(id);
+        if (request.getAssigneeId() != null) {
+            roommateService.requireExisting(request.getAssigneeId());
         }
-        return repository.updateEach(task -> task.id() == id ? task.toggled() : task);
+        return repository.update(id, task -> {
+            Task updated = task;
+            if (request.getDone() != null) {
+                updated = updated.withDone(request.getDone());
+            }
+            if (request.getAssigneeId() != null) {
+                updated = updated.withAssigneeId(request.getAssigneeId());
+            }
+            return updated;
+        }).orElseThrow(() -> notFound(id));
     }
 
     /** Réinitialise et réassigne toutes les tâches ayant la récurrence donnée. */
     public void resetTasks(Recurrence recurrence) {
-        log.info("Réinitialisation des tâches « {} »", recurrence.value());
+        log.info("Réinitialisation des tâches {}", recurrence);
         repository.findAll().stream()
                 .filter(task -> task.recurrence() == recurrence)
                 .forEach(task -> assignAndReset(task.id()));
@@ -46,32 +58,37 @@ public class TaskService {
 
     /**
      * Si la tâche est faite : la remet à « non faite » et l'assigne au colocataire suivant.
-     * Une tâche non faite garde son assignation (comme en v1).
+     * Une tâche non faite garde son assignation.
      */
     public void assignAndReset(int id) {
-        int roommateCount = roommateService.findAll().size();
-        if (roommateCount == 0) {
+        List<Integer> roommateIds = roommateService.findAll().stream().map(Roommate::id).sorted().toList();
+        if (roommateIds.isEmpty()) {
             log.warn("Aucun colocataire : tâche n°{} non réassignée", id);
             return;
         }
         boolean[] updated = {false};
-        repository.updateEach(task -> {
-            if (task.id() != id || !task.hasBeenDone()) {
+        repository.update(id, task -> {
+            if (!task.done()) {
                 return task;
             }
             updated[0] = true;
-            return task.resetAndAssignTo(nextRoommate(task.roommateAssigned(), roommateCount));
+            return task.withDone(false).withAssigneeId(nextAssignee(task.assigneeId(), roommateIds));
         });
-        if (updated[0]) {
-            log.info("Tâche n°{} réinitialisée et réassignée", id);
-        } else {
-            log.info("Tâche n°{} non faite : pas de réassignation", id);
-        }
+        log.info(updated[0] ? "Tâche n°{} réinitialisée et réassignée" : "Tâche n°{} non faite : pas de réassignation", id);
     }
 
-    /** Formule de rotation reprise telle quelle de la v1. */
-    static int nextRoommate(Integer currentRoommate, int roommateCount) {
-        int current = currentRoommate == null ? -1 : currentRoommate;
-        return ((current + 1) % roommateCount) + 1;
+    /**
+     * Colocataire suivant dans l'ordre des identifiants (1 → 2 → 3 → 1…).
+     * Si l'assigné n'existe plus (colocataire parti), la rotation repart du premier colocataire.
+     *
+     * @param roommateIds identifiants des colocataires, triés et non vides
+     */
+    static int nextAssignee(int currentAssignee, List<Integer> roommateIds) {
+        int index = roommateIds.indexOf(currentAssignee);
+        return index < 0 ? roommateIds.getFirst() : roommateIds.get((index + 1) % roommateIds.size());
+    }
+
+    private static NotFoundException notFound(int id) {
+        return new NotFoundException("Tâche n°" + id + " introuvable");
     }
 }

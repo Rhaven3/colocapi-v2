@@ -1,16 +1,12 @@
 package fr.coloc.api.product;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 /**
- * Catégorie de produit ménager.
- *
- * @param unite     unité de mesure (rouleaux, sacs…)
- * @param threshold seuil d'alerte ; exposé sous le nom {@code treshold} pour rester compatible avec la v1
+ * Catégorie de produit ménager, telle que stockée.
+ * L'API expose {@link ProductCategoryResponse}, enrichie du stock calculé.
  */
-public record ProductCategory(
-        int id,
-        String name,
-        String unite,
-        @JsonProperty("treshold") int threshold) {
+public record ProductCategory(int id, String name, String unit, int threshold) {
+
+    public boolean isLowStock(int stock) {
+        return stock < threshold;
+    }
 }

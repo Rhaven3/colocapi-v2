@@ -1,0 +1,339 @@
+package fr.coloc.api;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+
+import fr.coloc.api.task.Task;
+import fr.coloc.api.task.TaskService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class ApiIntegrationTest {
+
+    @TempDir
+    static Path dataDir;
+
+    @DynamicPropertySource
+    static void dataDirProperty(DynamicPropertyRegistry registry) {
+        registry.add("coloc.data-dir", () -> dataDir.toString());
+    }
+
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    JsonMapper jsonMapper;
+    @Autowired
+    TaskService taskService;
+
+    /** Chaque test repart des données de seed (aucun produit, aucun ticket). */
+    @BeforeEach
+    void resetData() throws IOException {
+        for (Resource seed : new PathMatchingResourcePatternResolver().getResources("classpath:seed/*.json")) {
+            try (InputStream in = seed.getInputStream()) {
+                Files.copy(in, dataDir.resolve(seed.getFilename()), StandardCopyOption.REPLACE_EXISTING);
+            }
+        }
+    }
+
+    JsonNode buy(int categoryId, int quantity, int buyerId, int priceCents) throws Exception {
+        String body = mvc.perform(post("/api/products").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"categoryId": %d, "quantity": %d, "buyerId": %d, "priceCents": %d}"""
+                                .formatted(categoryId, quantity, buyerId, priceCents)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return jsonMapper.readTree(body);
+    }
+
+    @Test
+    void healthz() throws Exception {
+        mvc.perform(get("/healthz")).andExpect(status().isOk()).andExpect(content().string("ok"));
+    }
+
+    @Nested
+    class Roommates {
+
+        @Test
+        void listAndDetail() throws Exception {
+            mvc.perform(get("/api/roommates")).andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(3)));
+            mvc.perform(get("/api/roommates/2")).andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Nova"));
+        }
+
+        @Test
+        void unknownRoommateIsProblem404() throws Exception {
+            mvc.perform(get("/api/roommates/99"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.type").value("urn:coloc:problem:not-found"))
+                    .andExpect(jsonPath("$.status").value(404));
+        }
+    }
+
+    @Nested
+    class Products {
+
+        @Test
+        void purchaseCreatesLotAndReceipt() throws Exception {
+            var response = mvc.perform(post("/api/products").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"categoryId\":3,\"quantity\":6,\"buyerId\":2,\"priceCents\":499}"))
+                    .andExpect(status().isCreated())
+                    .andReturn().getResponse();
+            JsonNode product = jsonMapper.readTree(response.getContentAsString());
+            String id = product.get("id").asString();
+            assertThat(response.getHeader("Location")).endsWith("/api/products/" + id);
+
+            mvc.perform(get("/api/products/" + id)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.categoryId").value(3))
+                    .andExpect(jsonPath("$.quantity").value(6))
+                    .andExpect(jsonPath("$.buyerId").value(2))
+                    .andExpect(jsonPath("$.purchasedAt").isString());
+
+            String receiptId = product.get("receiptId").asString();
+            mvc.perform(get("/api/receipts/" + receiptId)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.productId").value(id))
+                    .andExpect(jsonPath("$.roommateId").value(2))
+                    .andExpect(jsonPath("$.priceCents").value(499));
+
+            mvc.perform(get("/api/product-categories/3"))
+                    .andExpect(jsonPath("$.stock").value(6))
+                    .andExpect(jsonPath("$.lowStock").value(false));
+        }
+
+        @Test
+        void filterByCategory() throws Exception {
+            buy(1, 4, 1, 300);
+            buy(2, 6, 1, 500);
+            mvc.perform(get("/api/products").param("categoryId", "2"))
+                    .andExpect(jsonPath("$", hasSize(1)))
+                    .andExpect(jsonPath("$[0].quantity").value(6));
+        }
+
+        @Test
+        void invalidBodyListsFieldErrors() throws Exception {
+            mvc.perform(post("/api/products").contentType(MediaType.APPLICATION_JSON).content("{\"categoryId\":3,\"quantity\":0}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.type").value("urn:coloc:problem:validation"))
+                    .andExpect(jsonPath("$.errors", hasSize(3)))
+                    .andExpect(jsonPath("$.errors[?(@.field == 'quantity')]").exists())
+                    .andExpect(jsonPath("$.errors[?(@.field == 'buyerId')]").exists())
+                    .andExpect(jsonPath("$.errors[?(@.field == 'priceCents')]").exists());
+        }
+
+        @Test
+        void unknownBuyerOrCategoryIs422() throws Exception {
+            mvc.perform(post("/api/products").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"categoryId\":3,\"quantity\":1,\"buyerId\":9,\"priceCents\":100}"))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.type").value("urn:coloc:problem:unknown-reference"));
+            mvc.perform(post("/api/products").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"categoryId\":99,\"quantity\":1,\"buyerId\":1,\"priceCents\":100}"))
+                    .andExpect(status().isUnprocessableContent());
+            mvc.perform(get("/api/products")).andExpect(jsonPath("$", hasSize(0)));
+        }
+
+        @Test
+        void malformedIdIs400() throws Exception {
+            mvc.perform(get("/api/products/not-a-uuid")).andExpect(status().isBadRequest());
+        }
+    }
+
+    @Nested
+    class Consumptions {
+
+        @Test
+        void consumesOldestLotsFirstAndRemovesEmptyOnes() throws Exception {
+            String oldest = buy(1, 2, 1, 100).get("id").asString();
+            String newest = buy(1, 50, 2, 2000).get("id").asString();
+
+            mvc.perform(post("/api/product-categories/1/consumptions").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"quantity\":5}"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.categoryId").value(1))
+                    .andExpect(jsonPath("$.consumed").value(5))
+                    .andExpect(jsonPath("$.stock").value(47))
+                    .andExpect(jsonPath("$.lowStock").value(false));
+
+            mvc.perform(get("/api/products/" + oldest)).andExpect(status().isNotFound());
+            mvc.perform(get("/api/products/" + newest)).andExpect(jsonPath("$.quantity").value(47));
+        }
+
+        @Test
+        void insufficientStockIsRejectedWithoutChanges() throws Exception {
+            buy(1, 51, 1, 1000);
+
+            mvc.perform(post("/api/product-categories/1/consumptions").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"quantity\":60}"))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.type").value("urn:coloc:problem:insufficient-stock"))
+                    .andExpect(jsonPath("$.requested").value(60))
+                    .andExpect(jsonPath("$.available").value(51));
+
+            mvc.perform(get("/api/product-categories/1")).andExpect(jsonPath("$.stock").value(51));
+        }
+
+        @Test
+        void lowStockFlag() throws Exception {
+            buy(1, 12, 1, 1000); // seuil = 10
+            mvc.perform(post("/api/product-categories/1/consumptions").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"quantity\":3}"))
+                    .andExpect(jsonPath("$.stock").value(9))
+                    .andExpect(jsonPath("$.lowStock").value(true));
+        }
+
+        @Test
+        void unknownCategoryIs404AndInvalidQuantityIs400() throws Exception {
+            mvc.perform(post("/api/product-categories/99/consumptions").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"quantity\":1}")).andExpect(status().isNotFound());
+            mvc.perform(post("/api/product-categories/1/consumptions").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"quantity\":0}")).andExpect(status().isBadRequest());
+        }
+    }
+
+    @Nested
+    class Receipts {
+
+        @Test
+        void pagedNewestFirstAndFiltered() throws Exception {
+            buy(1, 1, 1, 100);
+            buy(2, 1, 2, 200);
+            buy(3, 1, 1, 300);
+
+            mvc.perform(get("/api/receipts").param("size", "2"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content", hasSize(2)))
+                    .andExpect(jsonPath("$.content[0].priceCents").value(300))
+                    .andExpect(jsonPath("$.page.totalElements").value(3))
+                    .andExpect(jsonPath("$.page.totalPages").value(2));
+
+            mvc.perform(get("/api/receipts").param("roommateId", "1"))
+                    .andExpect(jsonPath("$.content", hasSize(2)));
+
+            mvc.perform(get("/api/receipts").param("to", "2000-01-01"))
+                    .andExpect(jsonPath("$.content", hasSize(0)));
+        }
+
+        @Test
+        void invalidPaginationIs400() throws Exception {
+            mvc.perform(get("/api/receipts").param("size", "0"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("size"));
+        }
+
+        @Test
+        void receiptsAreReadOnly() throws Exception {
+            mvc.perform(post("/api/receipts").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isMethodNotAllowed());
+        }
+    }
+
+    @Nested
+    class Tasks {
+
+        @Test
+        void listUsesNewFormat() throws Exception {
+            mvc.perform(get("/api/tasks/1")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.recurrence").value("BIWEEKLY"))
+                    .andExpect(jsonPath("$.preferredDayOfWeek").value(3))
+                    .andExpect(jsonPath("$.assigneeId").value(1))
+                    .andExpect(jsonPath("$.done").value(false));
+        }
+
+        @Test
+        void patchIsIdempotent() throws Exception {
+            for (int i = 0; i < 2; i++) {
+                mvc.perform(patch("/api/tasks/10").contentType("application/merge-patch+json").content("{\"done\":true}"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.done").value(true))
+                        .andExpect(jsonPath("$.assigneeId").value(2));
+            }
+        }
+
+        @Test
+        void patchReassignsButCannotUnassign() throws Exception {
+            mvc.perform(patch("/api/tasks/10").contentType(MediaType.APPLICATION_JSON).content("{\"assigneeId\":3}"))
+                    .andExpect(jsonPath("$.assigneeId").value(3))
+                    .andExpect(jsonPath("$.done").value(false));
+            mvc.perform(patch("/api/tasks/10").contentType(MediaType.APPLICATION_JSON).content("{\"assigneeId\":null}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.type").value("urn:coloc:problem:validation"))
+                    .andExpect(jsonPath("$.errors[0].field").value("assigneeId"));
+            mvc.perform(get("/api/tasks/10")).andExpect(jsonPath("$.assigneeId").value(3));
+        }
+
+        @Test
+        void patchErrors() throws Exception {
+            mvc.perform(patch("/api/tasks/999").contentType(MediaType.APPLICATION_JSON).content("{\"done\":true}"))
+                    .andExpect(status().isNotFound());
+            mvc.perform(patch("/api/tasks/10").contentType(MediaType.APPLICATION_JSON).content("{\"assigneeId\":9}"))
+                    .andExpect(status().isUnprocessableContent());
+            mvc.perform(patch("/api/tasks/10").contentType(MediaType.APPLICATION_JSON).content("{\"assigneeId\":0}"))
+                    .andExpect(status().isBadRequest());
+        }
+
+        @Test
+        void scheduledResetOnlyAffectsDoneTasks() throws Exception {
+            mvc.perform(patch("/api/tasks/7").contentType(MediaType.APPLICATION_JSON).content("{\"done\":true}"));
+
+            taskService.assignAndReset(7); // faite, assignée à 3 -> retour au n°1
+            taskService.assignAndReset(1); // non faite -> inchangée
+
+            Task task7 = taskService.findById(7);
+            assertThat(task7.done()).isFalse();
+            assertThat(task7.assigneeId()).isEqualTo(1);
+            assertThat(taskService.findById(1).assigneeId()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void reminders() throws Exception {
+        mvc.perform(get("/api/reminders"))
+                .andExpect(jsonPath("$", hasSize(6)))
+                .andExpect(jsonPath("$[0].id").value(1))
+                .andExpect(jsonPath("$[0].text").isString());
+    }
+
+    /** Vérifie la doc OpenAPI et l'exporte dans target/openapi.json (pour générer les types du frontend). */
+    @Test
+    void openApiSpecIsGeneratedAndExported() throws Exception {
+        String spec = mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.info.title").value("Coloc API"))
+                .andExpect(jsonPath("$.paths['/api/product-categories/{categoryId}/consumptions'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/tasks/{taskId}'].patch").exists())
+                .andExpect(jsonPath("$.paths['/healthz']").doesNotExist())
+                .andReturn().getResponse().getContentAsString();
+
+        Path target = Path.of("target", "openapi.json");
+        Files.createDirectories(target.getParent());
+        Files.writeString(target, jsonMapper.writerWithDefaultPrettyPrinter().writeValueAsString(jsonMapper.readTree(spec)));
+
+        mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+    }
+}

@@ -1,33 +1,25 @@
 package fr.coloc.api.task;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
+import io.swagger.v3.oas.annotations.media.Schema;
 
-/**
- * Tâche ménagère récurrente.
- *
- * @param day              jour d'affichage de la tâche
- * @param roommateAssigned identifiant du colocataire assigné (optionnel)
- * @param done             tâche effectuée (optionnel, absent = non faite)
- */
-@JsonInclude(JsonInclude.Include.NON_NULL)
+/** Tâche ménagère récurrente. */
 public record Task(
-        int id,
-        String name,
-        String description,
+        @Schema(example = "5") int id,
+        @Schema(example = "Aspirateur") String name,
+        @Schema(example = "salles communes + couloir & escalier") String description,
         Recurrence recurrence,
-        int day,
-        Integer roommateAssigned,
-        Boolean done) {
+        @Schema(description = "Jour suggéré pour faire la tâche (1 = lundi … 7 = dimanche), `null` si aucun",
+                types = {"integer", "null"}, minimum = "1", maximum = "7", example = "2")
+        Integer preferredDayOfWeek,
+        @Schema(description = "Colocataire assigné (une tâche est toujours assignée)", example = "1")
+        int assigneeId,
+        boolean done) {
 
-    public boolean hasBeenDone() {
-        return Boolean.TRUE.equals(done);
+    public Task withDone(boolean newDone) {
+        return new Task(id, name, description, recurrence, preferredDayOfWeek, assigneeId, newDone);
     }
 
-    public Task toggled() {
-        return new Task(id, name, description, recurrence, day, roommateAssigned, !hasBeenDone());
-    }
-
-    public Task resetAndAssignTo(int roommateId) {
-        return new Task(id, name, description, recurrence, day, roommateId, false);
+    public Task withAssigneeId(int newAssigneeId) {
+        return new Task(id, name, description, recurrence, preferredDayOfWeek, newAssigneeId, done);
     }
 }
