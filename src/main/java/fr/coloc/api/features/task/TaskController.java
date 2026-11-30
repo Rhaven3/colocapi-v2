@@ -12,6 +12,7 @@ import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -55,5 +56,19 @@ public class TaskController {
     @PatchMapping(path = "/{taskId}", consumes = {MERGE_PATCH_JSON, MediaType.APPLICATION_JSON_VALUE})
     public Task update(@PathVariable int taskId, @Valid @RequestBody UpdateTaskRequest request) {
         return service.update(taskId, request);
+    }
+
+    @Operation(
+            summary = "Passe une tâche faite au colocataire suivant",
+            description = """
+                    Remet la tâche à « non faite » et l'assigne au colocataire suivant dans l'ordre de rotation \
+                    (1 → 2 → 3 → 1), comme la réinitialisation planifiée mais sans l'attendre. \
+                    Pour choisir un colocataire précis, utiliser `PATCH /api/tasks/{taskId}` avec `assigneeId`.""")
+    @ApiResponse(responseCode = "200", description = "Tâche réinitialisée et réassignée")
+    @ApiResponse(responseCode = "404", description = "Tâche introuvable")
+    @ApiResponse(responseCode = "422", description = "Tâche non faite")
+    @PostMapping("/{taskId}/rotation")
+    public Task rotate(@PathVariable int taskId) {
+        return service.rotate(taskId);
     }
 }

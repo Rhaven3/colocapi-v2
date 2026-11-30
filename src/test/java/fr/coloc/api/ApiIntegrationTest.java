@@ -15,8 +15,9 @@ import java.time.Clock;
 import java.time.ZoneId;
 
 import fr.coloc.api.bootstrap.DataSeeder;
-import fr.coloc.api.features.task.models.Task;
 import fr.coloc.api.features.task.TaskService;
+import fr.coloc.api.features.task.models.Recurrence;
+import fr.coloc.api.features.task.models.Task;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -298,16 +299,58 @@ class ApiIntegrationTest {
         }
 
         @Test
-        void scheduledResetOnlyAffectsDoneTasks() throws Exception {
+        void rotationPassesDoneTaskToNextRoommate() throws Exception {
             mvc.perform(patch("/api/tasks/7").contentType(MediaType.APPLICATION_JSON).content("{\"done\":true}"));
 
-            taskService.assignAndReset(7); // faite, assignée à 3 -> retour au n°1
-            taskService.assignAndReset(1); // non faite -> inchangée
+            // faite, assignée à 3 -> retour au n°1
+            mvc.perform(post("/api/tasks/7/rotation"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(7))
+                    .andExpect(jsonPath("$.done").value(false))
+                    .andExpect(jsonPath("$.assigneeId").value(1));
 
             Task task7 = taskService.findById(7);
             assertThat(task7.done()).isFalse();
             assertThat(task7.assigneeId()).isEqualTo(1);
-            assertThat(taskService.findById(1).assigneeId()).isEqualTo(1);
+        }
+
+        @Test
+        void rotationOfUndoneTaskIs422AndChangesNothing() throws Exception {
+            mvc.perform(post("/api/tasks/1/rotation"))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.type").value("urn:coloc:problem:task-not-done"));
+
+            Task task1 = taskService.findById(1);
+            assertThat(task1.done()).isFalse();
+            assertThat(task1.assigneeId()).isEqualTo(1);
+        }
+
+        /** Une seconde rotation sans que la tâche soit refaite est refusée : pas de double passage au suivant. */
+        @Test
+        void rotationTwiceInARowIsRefused() throws Exception {
+            mvc.perform(patch("/api/tasks/10").contentType(MediaType.APPLICATION_JSON).content("{\"done\":true}"));
+
+            mvc.perform(post("/api/tasks/10/rotation")).andExpect(status().isOk());
+            mvc.perform(post("/api/tasks/10/rotation")).andExpect(status().isUnprocessableContent());
+
+            assertThat(taskService.findById(10).assigneeId()).isEqualTo(3);
+        }
+
+        @Test
+        void rotationOfUnknownTaskIs404() throws Exception {
+            mvc.perform(post("/api/tasks/999/rotation")).andExpect(status().isNotFound());
+        }
+
+        @Test
+        void scheduledResetOnlyAffectsDoneTasks() throws Exception {
+            mvc.perform(patch("/api/tasks/3").contentType(MediaType.APPLICATION_JSON).content("{\"done\":true}"));
+
+            taskService.resetTasks(Recurrence.WEEKLY);
+
+            Task task3 = taskService.findById(3);
+            assertThat(task3.done()).isFalse();
+            assertThat(task3.assigneeId()).isEqualTo(1); // faite, assignée à 3 -> retour au n°1
+            assertThat(taskService.findById(10).assigneeId()).isEqualTo(2); // non faite -> inchangée
         }
     }
 

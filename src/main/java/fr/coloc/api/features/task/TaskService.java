@@ -60,13 +60,20 @@ public class TaskService {
         rotate(doneTasks);
     }
 
-    /** Réinitialise et réassigne une tâche si elle est faite. */
+    /**
+     * Passe une tâche faite au colocataire suivant sans attendre la réinitialisation planifiée : elle est remise à
+     * « non faite » et assignée au suivant dans l'ordre de rotation.
+     *
+     * @throws TaskNotDoneException si la tâche n'est pas faite (422)
+     */
     @Transactional
-    public void assignAndReset(int id) {
+    public Task rotate(int id) {
         TaskEntity task = getTask(id);
-        if (task.isDone()) {
-            rotate(List.of(task));
+        if (!task.isDone()) {
+            throw new TaskNotDoneException(id);
         }
+        rotate(List.of(task));
+        return Task.from(task);
     }
 
     private void rotate(List<TaskEntity> doneTasks) {

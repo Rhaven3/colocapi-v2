@@ -25,7 +25,7 @@ npx openapi-typescript ../colocapi-v2/target/openapi.json -o src/api/schema.d.ts
 - création : `201 Created` + en-tête `Location` + ressource créée ;
 - modification : `PATCH` en JSON Merge Patch (seuls les champs envoyés sont modifiés) ;
 - erreurs : Problem Details (RFC 9457), `type` = `urn:coloc:problem:<code>`
-  (`validation`, `not-found`, `unknown-reference`, `insufficient-stock`).
+  (`validation`, `not-found`, `unknown-reference`, `insufficient-stock`, `task-not-done`).
 
 ### Routes
 
@@ -38,6 +38,7 @@ npx openapi-typescript ../colocapi-v2/target/openapi.json -o src/api/schema.d.ts
 | `POST /api/products` | achat : crée un lot et son ticket |
 | `GET /api/receipts?roommateId=&from=&to=&page=&size=`, `GET /api/receipts/{id}` | tickets (lecture seule, paginés) |
 | `GET /api/tasks`, `GET /api/tasks/{id}`, `PATCH /api/tasks/{id}` | tâches (`done`, `assigneeId`) |
+| `POST /api/tasks/{id}/rotation` | passe une tâche faite au colocataire suivant (`422` si non faite) |
 | `GET /api/reminders` | rappels |
 
 ## Architecture

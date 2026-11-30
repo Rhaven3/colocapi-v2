@@ -94,7 +94,7 @@ TypeScript généré pour le frontend. Ce qui ne sort pas des services porte un 
 - Modification : `PATCH` en JSON Merge Patch (`application/merge-patch+json`, `application/json` accepté).
 - Pagination : `page` / `size` en paramètres, réponse `PageResponse` (`content` + `page`).
 - Erreurs : Problem Details (RFC 9457) avec `type = urn:coloc:problem:<code>` (code en kebab-case :
-  `validation`, `not-found`, `unknown-reference`, `insufficient-stock`). Les erreurs de validation listent
+  `validation`, `not-found`, `unknown-reference`, `insufficient-stock`, `task-not-done`). Les erreurs de validation listent
   les champs en défaut dans `errors`.
 - Codes : 400 corps invalide, 404 ressource de l'URL introuvable, 422 référence inconnue dans le corps ou
   règle métier non respectée.
