@@ -1,38 +1,36 @@
 package fr.coloc.api.product;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
-import java.util.function.UnaryOperator;
 
-import fr.coloc.api.common.storage.JsonFileStore;
-import org.springframework.stereotype.Repository;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 
-@Repository
-public class ProductRepository {
+public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
 
-    public static final String COLLECTION = "products";
+    /** Stock total d'une catégorie. */
+    interface CategoryStock {
+        Integer getCategoryId();
 
-    private final JsonFileStore store;
-
-    public ProductRepository(JsonFileStore store) {
-        this.store = store;
+        Long getStock();
     }
 
-    public List<Product> findAll() {
-        return store.readAll(COLLECTION, Product.class);
-    }
+    @Query("select p from ProductEntity p order by p.purchasedAt, p.id")
+    List<ProductEntity> findAllOrdered();
 
-    public Optional<Product> findById(UUID id) {
-        return findAll().stream().filter(p -> p.id().equals(id)).findFirst();
-    }
+    @Query("select p from ProductEntity p where p.category.id = :categoryId order by p.purchasedAt, p.id")
+    List<ProductEntity> findByCategoryId(int categoryId);
 
-    public void save(Product product) {
-        store.append(COLLECTION, Product.class, product);
-    }
+    /** Lots d'une catégorie, du plus ancien au plus récent, verrouillés pour une consommation. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from ProductEntity p where p.category.id = :categoryId order by p.purchasedAt, p.id")
+    List<ProductEntity> findByCategoryIdForUpdate(int categoryId);
 
-    /** Applique une transformation atomique sur l'ensemble des produits. */
-    public List<Product> updateAll(UnaryOperator<List<Product>> transformation) {
-        return store.update(COLLECTION, Product.class, transformation);
-    }
+    @Query("select p.category.id as categoryId, sum(p.quantity) as stock from ProductEntity p group by p.category.id")
+    List<CategoryStock> stockByCategory();
+
+    @Query("select coalesce(sum(p.quantity), 0) from ProductEntity p where p.category.id = :categoryId")
+    long stockOf(int categoryId);
 }

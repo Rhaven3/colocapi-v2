@@ -2,17 +2,15 @@ package fr.coloc.api.config;
 
 import java.nio.file.Path;
 
-import jakarta.validation.constraints.NotNull;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.DefaultValue;
-import org.springframework.validation.annotation.Validated;
 
 /**
  * Configuration applicative (préfixe {@code coloc}).
  *
- * @param dataDir répertoire contenant les fichiers JSON de données
+ * @param legacyImportDir répertoire des fichiers JSON de l'ancien backend Node.js, importés au premier démarrage
+ *                        sur une base vide ; {@code null} pour désactiver l'import
+ *                        (variable d'environnement {@code COLOC_LEGACY_IMPORT_DIR})
  */
-@Validated
 @ConfigurationProperties(prefix = "coloc")
-public record ColocProperties(@NotNull @DefaultValue("./data") Path dataDir) {
+public record ColocProperties(Path legacyImportDir) {
 }

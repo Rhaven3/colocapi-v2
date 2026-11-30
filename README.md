@@ -42,28 +42,33 @@ npx openapi-typescript ../colocapi-v2/target/openapi.json -o src/api/schema.d.ts
 
 ## Architecture
 
-Découpage par fonctionnalité, chacune en couches `Controller → Service → Repository` :
+Découpage par fonctionnalité, chacune en couches `Controller → Service → Repository (Spring Data JPA)` ;
+les entités JPA (`*Entity`) ne sortent pas des services, l'API expose des records dédiés.
 
 ```
 src/main/java/fr/coloc/api
 ├── config/          propriétés, horloge, configuration OpenAPI
 ├── common/
 │   ├── error/       exceptions métier + gestion centralisée des erreurs
-│   ├── storage/     JsonFileStore (verrou + écriture atomique), DataInitializer
+│   ├── persistence/ base commune des entités
 │   └── web/         /healthz, pagination
-├── migration/       conversion des données de l'ancien backend
+├── bootstrap/       initialisation de la base (données de départ, import de l'ancien backend)
 ├── roommate/  product/  receipt/  task/  reminder/
+src/main/resources
+├── db/migration/    migrations Flyway (schéma SQL versionné)
+└── seed/            données de départ d'une installation neuve
 ```
 
-### Données
+### Base de données
 
-Les données sont des fichiers JSON dans `DATA_DIR`. Au démarrage :
-
-1. si le répertoire contient des données **sans** fichier `.schema-version`, ce sont des données de l'ancien backend :
-   elles sont sauvegardées dans `backup-v1-<date>/` puis converties au nouveau format (en cas d'erreur,
-   les fichiers d'origine sont restaurés et l'application ne démarre pas) ;
-2. les fichiers manquants sont créés depuis `src/main/resources/seed/` ;
-3. `.schema-version` est écrit : la migration ne s'exécute qu'une seule fois.
+- **PostgreSQL 18**. Le schéma est créé et mis à jour par **Flyway** au démarrage
+  (`src/main/resources/db/migration/V<n>__<description>.sql`). Hibernate vérifie seulement que le schéma
+  correspond aux entités (`ddl-auto=validate`) : toute évolution du schéma passe par une nouvelle migration.
+- Au démarrage, si la base est **vide** :
+  - si `COLOC_LEGACY_IMPORT_DIR` contient les fichiers JSON de l'ancien backend Node.js, ils sont importés
+    (en une seule transaction : tout ou rien). Les fichiers sont seulement lus, ils restent intacts ;
+  - sinon, la base reçoit les données de départ (`src/main/resources/seed/`).
+- Une base déjà remplie n'est jamais modifiée au démarrage.
 
 ### Tâches planifiées
 
@@ -75,43 +80,81 @@ Les données sont des fichiers JSON dans `DATA_DIR`. Au démarrage :
 | `MONTHLY`   | le 1er du mois à 1h                          |
 | `QUARTERLY` | le 1er janvier, avril, juillet, octobre à 1h |
 
-Une tâche faite est remise à « non faite » et assignée au colocataire suivant. Le fuseau horaire est celui
-de la JVM (variable `TZ` dans le conteneur, UTC par défaut).
+Une tâche faite est remise à « non faite » et assignée au colocataire suivant (1 → 2 → 3 → 1).
+Le fuseau horaire est celui de la JVM (variable `TZ` dans le conteneur, UTC par défaut).
 
 ## Configuration
 
-| Variable           | Défaut    | Rôle                                   |
-|--------------------|-----------|----------------------------------------|
-| `PORT`             | `3000`    | port HTTP                              |
-| `HOST`             | `0.0.0.0` | adresse d'écoute                       |
-| `DATA_DIR`         | `./data`  | répertoire des fichiers JSON           |
-| `API_DOCS_ENABLED` | `true`    | active Swagger UI et `/v3/api-docs`    |
+| Variable                  | Défaut                                    | Rôle                                         |
+|---------------------------|-------------------------------------------|----------------------------------------------|
+| `DATABASE_URL`            | `jdbc:postgresql://localhost:5432/coloc`  | URL JDBC de PostgreSQL                       |
+| `DATABASE_USERNAME`       | `coloc`                                   | utilisateur PostgreSQL                       |
+| `DATABASE_PASSWORD`       | `coloc`                                   | mot de passe PostgreSQL                      |
+| `COLOC_LEGACY_IMPORT_DIR` | `/app/data` dans l'image Docker           | JSON de l'ancien backend à importer          |
+| `PORT`                    | `3000`                                    | port HTTP                                    |
+| `HOST`                    | `0.0.0.0`                                 | adresse d'écoute                             |
+| `API_DOCS_ENABLED`        | `true`                                    | active Swagger UI et `/v3/api-docs`          |
 
 ## Développement
 
-Prérequis : JDK 25 (Maven est fourni par le wrapper).
+Prérequis : JDK 25 (Maven est fourni par le wrapper) et Docker.
 
 ```bash
-./mvnw spring-boot:run   # API sur http://localhost:3000, doc sur http://localhost:3000/swagger-ui.html
-./mvnw verify            # compile + tests + export de target/openapi.json
+./mvnw spring-boot:run   # démarre PostgreSQL (compose.yaml) puis l'API sur http://localhost:3000
+./mvnw verify            # compile + tests (PostgreSQL via Testcontainers) + export de target/openapi.json
 ```
 
-Sans JDK installé, on peut builder dans Docker :
+`spring-boot:run` démarre et configure automatiquement la base de `compose.yaml` (port 5432,
+utilisateur/mot de passe `coloc`). Les tests utilisent un PostgreSQL éphémère lancé par Testcontainers.
+
+Sans JDK installé, on peut builder dans Docker (le socket Docker est nécessaire pour Testcontainers) :
 
 ```bash
-docker run --rm -v "$PWD:/app" -w /app eclipse-temurin:25-jdk ./mvnw verify
+docker run --rm -v "$PWD:/app" -w /app   -v /var/run/docker.sock:/var/run/docker.sock -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal   eclipse-temurin:25-jdk ./mvnw verify
 ```
 
-## Docker
+## Docker / production
 
 ```bash
 docker build -t coloc-api .
-docker run -d --name coloc-api -p 3000:3000 -v coloc-api-data:/app/data coloc-api
 ```
 
-Le conteneur tourne avec l'UID 1000 (comme l'utilisateur `node` de l'ancien backend) : le volume de données
-existant peut être réutilisé tel quel, il sera migré au premier démarrage. La sonde de santé est exposée sur
-`/healthz` (et `/actuator/health`).
+Exemple de services pour le Compose du frontend (`../coloc/compose.yaml`) :
 
-Pour le déploiement complet, utilisez le fichier Compose du dépôt frontend (`../coloc/compose.yaml`)
-en faisant pointer le service API vers ce dépôt.
+```yaml
+services:
+  api:
+    build: ../colocapi-v2
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/coloc
+      DATABASE_USERNAME: coloc
+      DATABASE_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      # Ancien volume de l'API Node.js : importé dans PostgreSQL au premier démarrage, puis inutile
+      - coloc-api-data:/app/data:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: coloc
+      POSTGRES_USER: coloc
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - coloc-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U coloc -d coloc"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  coloc-api-data:
+    external: true   # volume existant de l'ancien backend
+  coloc-db:
+```
+
+Le conteneur tourne avec l'UID 1000 (comme l'utilisateur `node` de l'ancien backend), l'ancien volume reste donc
+lisible. Une fois l'import vérifié, le montage `/app/data` peut être retiré. La sonde de santé Docker utilise
+`/actuator/health`, qui vérifie aussi la connexion à PostgreSQL (`/healthz` reste disponible).

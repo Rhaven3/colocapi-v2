@@ -9,41 +9,29 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 
+import fr.coloc.api.bootstrap.DataSeeder;
 import fr.coloc.api.task.Task;
 import fr.coloc.api.task.TaskService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.core.io.Resource;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
 class ApiIntegrationTest {
-
-    @TempDir
-    static Path dataDir;
-
-    @DynamicPropertySource
-    static void dataDirProperty(DynamicPropertyRegistry registry) {
-        registry.add("coloc.data-dir", () -> dataDir.toString());
-    }
 
     @Autowired
     MockMvc mvc;
@@ -51,18 +39,21 @@ class ApiIntegrationTest {
     JsonMapper jsonMapper;
     @Autowired
     TaskService taskService;
+    @Autowired
+    JdbcTemplate jdbcTemplate;
+    @Autowired
+    DataSeeder dataSeeder;
 
-    /** Chaque test repart des données de seed (aucun produit, aucun ticket). */
+    /** Chaque test repart d'une base contenant uniquement les données de départ (aucun produit, aucun ticket). */
     @BeforeEach
-    void resetData() throws IOException {
-        for (Resource seed : new PathMatchingResourcePatternResolver().getResources("classpath:seed/*.json")) {
-            try (InputStream in = seed.getInputStream()) {
-                Files.copy(in, dataDir.resolve(seed.getFilename()), StandardCopyOption.REPLACE_EXISTING);
-            }
-        }
+    void resetDatabase() {
+        jdbcTemplate.execute("truncate table product, receipt, task, reminder, product_category, roommate cascade");
+        dataSeeder.seed();
     }
 
+    /** Achète un lot. Une courte pause garantit des dates d'achat distinctes (ordre « plus ancien d'abord »). */
     JsonNode buy(int categoryId, int quantity, int buyerId, int priceCents) throws Exception {
+        Thread.sleep(5);
         String body = mvc.perform(post("/api/products").contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"categoryId": %d, "quantity": %d, "buyerId": %d, "priceCents": %d}"""

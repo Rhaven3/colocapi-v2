@@ -15,11 +15,8 @@ public record Task(
         int assigneeId,
         boolean done) {
 
-    public Task withDone(boolean newDone) {
-        return new Task(id, name, description, recurrence, preferredDayOfWeek, assigneeId, newDone);
-    }
-
-    public Task withAssigneeId(int newAssigneeId) {
-        return new Task(id, name, description, recurrence, preferredDayOfWeek, newAssigneeId, done);
+    static Task from(TaskEntity entity) {
+        return new Task(entity.getId(), entity.getName(), entity.getDescription(), entity.getRecurrence(),
+                entity.getPreferredDayOfWeek(), entity.getAssignee().getId(), entity.isDone());
     }
 }

@@ -1,0 +1,84 @@
+package fr.coloc.api.product;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import fr.coloc.api.common.persistence.AssignedIdEntity;
+import fr.coloc.api.roommate.RoommateEntity;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+
+/** Lot de produit en stock. Un lot épuisé est supprimé. */
+@Entity
+@Table(name = "product")
+public class ProductEntity extends AssignedIdEntity<UUID> {
+
+    @Id
+    private UUID id;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "category_id")
+    private ProductCategoryEntity category;
+    private int quantity;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "buyer_id")
+    private RoommateEntity buyer;
+    private Instant purchasedAt;
+    private UUID receiptId;
+
+    protected ProductEntity() {
+    }
+
+    public ProductEntity(UUID id, ProductCategoryEntity category, int quantity, RoommateEntity buyer,
+                         Instant purchasedAt, UUID receiptId) {
+        this.id = id;
+        this.category = category;
+        this.quantity = quantity;
+        this.buyer = buyer;
+        this.purchasedAt = purchasedAt;
+        this.receiptId = receiptId;
+    }
+
+    /**
+     * Retire jusqu'à {@code requested} unités du lot.
+     *
+     * @return la quantité réellement retirée
+     */
+    int take(int requested) {
+        int taken = Math.min(quantity, requested);
+        quantity -= taken;
+        return taken;
+    }
+
+    boolean isEmpty() {
+        return quantity == 0;
+    }
+
+    @Override
+    public UUID getId() {
+        return id;
+    }
+
+    public ProductCategoryEntity getCategory() {
+        return category;
+    }
+
+    public int getQuantity() {
+        return quantity;
+    }
+
+    public RoommateEntity getBuyer() {
+        return buyer;
+    }
+
+    public Instant getPurchasedAt() {
+        return purchasedAt;
+    }
+
+    public UUID getReceiptId() {
+        return receiptId;
+    }
+}

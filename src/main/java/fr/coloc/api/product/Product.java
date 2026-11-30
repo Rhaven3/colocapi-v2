@@ -12,11 +12,12 @@ public record Product(
         @Schema(description = "Quantité restante dans le lot", example = "6") int quantity,
         @Schema(example = "2") int buyerId,
         Instant purchasedAt,
-        @Schema(description = "Ticket de l'achat ; `null` pour d'anciens lots migrés sans ticket",
+        @Schema(description = "Ticket de l'achat ; `null` pour d'anciens lots importés sans ticket",
                 types = {"string", "null"}, format = "uuid")
         UUID receiptId) {
 
-    public Product withQuantity(int newQuantity) {
-        return new Product(id, categoryId, newQuantity, buyerId, purchasedAt, receiptId);
+    static Product from(ProductEntity entity) {
+        return new Product(entity.getId(), entity.getCategory().getId(), entity.getQuantity(),
+                entity.getBuyer().getId(), entity.getPurchasedAt(), entity.getReceiptId());
     }
 }

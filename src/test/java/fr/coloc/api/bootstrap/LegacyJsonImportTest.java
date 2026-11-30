@@ -1,81 +1,54 @@
-package fr.coloc.api.migration;
+package fr.coloc.api.bootstrap;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.stream.Stream;
-
-import fr.coloc.api.common.storage.DataInitializer;
+import com.jayway.jsonpath.JsonPath;
+import fr.coloc.api.TestcontainersConfiguration;
+import fr.coloc.api.roommate.RoommateRepository;
+import fr.coloc.api.task.TaskRepository;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.core.io.Resource;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * Démarre l'application sur une copie des vraies données de l'ancien backend
- * ({@code src/test/resources/legacy}) et vérifie le résultat de la migration via l'API.
+ * Démarre l'application sur une base vide avec les vraies données de l'ancien backend
+ * ({@code src/test/resources/legacy}) et vérifie le résultat de l'import via l'API.
  */
-@SpringBootTest
+@SpringBootTest(properties = "coloc.legacy-import-dir=src/test/resources/legacy")
 @AutoConfigureMockMvc
-class LegacyDataMigrationTest {
+@Import(TestcontainersConfiguration.class)
+class LegacyJsonImportTest {
 
     private static final String UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
-    @TempDir
-    static Path dataDir;
-
-    @DynamicPropertySource
-    static void legacyDataDir(DynamicPropertyRegistry registry) {
-        registry.add("coloc.data-dir", () -> {
-            copyLegacyData();
-            return dataDir.toString();
-        });
-    }
-
-    static void copyLegacyData() {
-        try {
-            for (Resource file : new PathMatchingResourcePatternResolver().getResources("classpath:legacy/*.json")) {
-                Path target = dataDir.resolve(file.getFilename());
-                if (Files.notExists(target)) {
-                    try (InputStream in = file.getInputStream()) {
-                        Files.copy(in, target);
-                    }
-                }
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
     @Autowired
     MockMvc mvc;
+    @Autowired
+    DatabaseInitializer databaseInitializer;
+    @Autowired
+    RoommateRepository roommateRepository;
+    @Autowired
+    TaskRepository taskRepository;
 
     @Test
-    void backupAndVersionMarkerAreWritten() throws IOException {
-        assertThat(dataDir.resolve(DataInitializer.VERSION_FILE)).hasContent(DataInitializer.CURRENT_VERSION);
-        try (Stream<Path> files = Files.list(dataDir)) {
-            Path backup = files.filter(p -> p.getFileName().toString().startsWith("backup-v1-")).findFirst().orElseThrow();
-            assertThat(backup.resolve("tasks.json")).content().contains("\"bi-hebdo\"");
-        }
+    void roommatesAreImported() throws Exception {
+        mvc.perform(get("/api/roommates")).andExpect(jsonPath("$", hasSize(3)));
+        mvc.perform(get("/api/roommates/3"))
+                .andExpect(jsonPath("$.name").value("Lila"))
+                .andExpect(jsonPath("$.color").value("lila"));
     }
 
     @Test
-    void categories() throws Exception {
+    void categoriesAreRenamedAndStockComputed() throws Exception {
         mvc.perform(get("/api/product-categories/1"))
                 .andExpect(jsonPath("$.unit").value("rouleaux"))
                 .andExpect(jsonPath("$.threshold").value(10))
@@ -86,24 +59,26 @@ class LegacyDataMigrationTest {
     void productsGetUuidsAndAreLinkedToTheirReceipt() throws Exception {
         mvc.perform(get("/api/products"))
                 .andExpect(jsonPath("$", hasSize(12)))
-                .andExpect(jsonPath("$[*].id", org.hamcrest.Matchers.everyItem(matchesPattern(UUID_PATTERN))))
-                // ancien produit n°2 : ticket du 2026-09-23 à 4,50 €
-                .andExpect(jsonPath("$[0].categoryId").value(2))
+                .andExpect(jsonPath("$[*].id", everyItem(matchesPattern(UUID_PATTERN))));
+
+        // Catégorie 2, du plus ancien au plus récent : ancien produit n°2, puis deux produits déjà en UUID
+        String body = mvc.perform(get("/api/products").param("categoryId", "2"))
+                .andExpect(jsonPath("$", hasSize(3)))
+                .andExpect(jsonPath("$[0].quantity").value(12))
                 .andExpect(jsonPath("$[0].buyerId").value(1))
                 .andExpect(jsonPath("$[0].purchasedAt").value("2026-09-23T00:00:00Z"))
-                // produit déjà en UUID : identifiant conservé
-                .andExpect(jsonPath("$[8].id").value("a4e3dc23-809f-4018-ab19-f76b9840d9d9"))
-                .andExpect(jsonPath("$[8].purchasedAt").value("2026-09-28T14:53:01.757Z"));
+                .andExpect(jsonPath("$[1].id").value("a4e3dc23-809f-4018-ab19-f76b9840d9d9"))
+                .andExpect(jsonPath("$[1].purchasedAt").value("2026-09-28T14:53:01.757Z"))
+                .andReturn().getResponse().getContentAsString();
 
-        String receiptId = com.jayway.jsonpath.JsonPath.read(
-                mvc.perform(get("/api/products")).andReturn().getResponse().getContentAsString(), "$[0].receiptId");
+        String receiptId = JsonPath.read(body, "$[0].receiptId");
         mvc.perform(get("/api/receipts/" + receiptId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.priceCents").value(450));
     }
 
     @Test
-    void receipts() throws Exception {
+    void receiptsAreConverted() throws Exception {
         mvc.perform(get("/api/receipts").param("size", "100"))
                 .andExpect(jsonPath("$.page.totalElements").value(21))
                 .andExpect(jsonPath("$.content[0].purchasedAt").value("2026-09-30T14:16:05.197Z"))
@@ -112,7 +87,7 @@ class LegacyDataMigrationTest {
     }
 
     @Test
-    void tasks() throws Exception {
+    void tasksAreConverted() throws Exception {
         mvc.perform(get("/api/tasks/7"))
                 .andExpect(jsonPath("$.recurrence").value("MONTHLY"))
                 .andExpect(jsonPath("$.preferredDayOfWeek").value(6))
@@ -132,7 +107,7 @@ class LegacyDataMigrationTest {
     }
 
     @Test
-    void reminders() throws Exception {
+    void remindersAreConverted() throws Exception {
         mvc.perform(get("/api/reminders"))
                 .andExpect(jsonPath("$", hasSize(6)))
                 .andExpect(jsonPath("$[5].id").value(6))
@@ -140,9 +115,10 @@ class LegacyDataMigrationTest {
     }
 
     @Test
-    void roommatesAreUnchanged() throws Exception {
-        mvc.perform(get("/api/roommates/3"))
-                .andExpect(jsonPath("$.name").value("Lila"))
-                .andExpect(jsonPath("$.color").value("lila"));
+    void importRunsOnlyOnce() {
+        databaseInitializer.initialize();
+
+        assertThat(roommateRepository.count()).isEqualTo(3);
+        assertThat(taskRepository.count()).isEqualTo(10);
     }
 }

@@ -12,4 +12,9 @@ public record Receipt(
         @Schema(example = "2") int roommateId,
         @Schema(description = "Prix payé, en centimes", example = "499") int priceCents,
         Instant purchasedAt) {
+
+    static Receipt from(ReceiptEntity entity) {
+        return new Receipt(entity.getId(), entity.getProductId(), entity.getRoommate().getId(),
+                entity.getPriceCents(), entity.getPurchasedAt());
+    }
 }

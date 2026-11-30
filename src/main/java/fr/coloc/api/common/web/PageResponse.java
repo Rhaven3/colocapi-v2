@@ -2,6 +2,8 @@ package fr.coloc.api.common.web;
 
 import java.util.List;
 
+import org.springframework.data.domain.Page;
+
 /**
  * Page de résultats.
  *
@@ -13,11 +15,8 @@ public record PageResponse<T>(List<T> content, PageMetadata page) {
     public record PageMetadata(int number, int size, long totalElements, int totalPages) {
     }
 
-    /** Découpe une liste complète déjà triée. */
-    public static <T> PageResponse<T> of(List<T> all, int number, int size) {
-        int from = (int) Math.min((long) number * size, all.size());
-        int to = Math.min(from + size, all.size());
-        int totalPages = (all.size() + size - 1) / size;
-        return new PageResponse<>(all.subList(from, to), new PageMetadata(number, size, all.size(), totalPages));
+    public static <T> PageResponse<T> of(Page<T> page) {
+        return new PageResponse<>(page.getContent(),
+                new PageMetadata(page.getNumber(), page.getSize(), page.getTotalElements(), page.getTotalPages()));
     }
 }

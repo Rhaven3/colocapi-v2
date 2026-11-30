@@ -8,11 +8,11 @@ public record ProductCategoryResponse(
         @Schema(example = "Papier toilette") String name,
         @Schema(example = "rouleaux") String unit,
         @Schema(description = "Seuil en dessous duquel le stock est bas", example = "10") int threshold,
-        @Schema(description = "Somme des quantités des lots de la catégorie", example = "51") int stock,
+        @Schema(description = "Somme des quantités des lots de la catégorie", example = "51") long stock,
         @Schema(description = "`true` si `stock` < `threshold`") boolean lowStock) {
 
-    static ProductCategoryResponse of(ProductCategory category, int stock) {
-        return new ProductCategoryResponse(
-                category.id(), category.name(), category.unit(), category.threshold(), stock, category.isLowStock(stock));
+    static ProductCategoryResponse of(ProductCategoryEntity category, long stock) {
+        return new ProductCategoryResponse(category.getId(), category.getName(), category.getUnit(),
+                category.getThreshold(), stock, category.isLowStock(stock));
     }
 }

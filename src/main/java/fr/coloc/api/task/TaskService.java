@@ -3,13 +3,15 @@ package fr.coloc.api.task;
 import java.util.List;
 
 import fr.coloc.api.common.error.NotFoundException;
-import fr.coloc.api.roommate.Roommate;
 import fr.coloc.api.roommate.RoommateService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@Transactional(readOnly = true)
 public class TaskService {
 
     private static final Logger log = LoggerFactory.getLogger(TaskService.class);
@@ -23,58 +25,61 @@ public class TaskService {
     }
 
     public List<Task> findAll() {
-        return repository.findAll();
+        return repository.findAll(Sort.by("id")).stream().map(Task::from).toList();
     }
 
     public Task findById(int id) {
-        return repository.findById(id).orElseThrow(() -> notFound(id));
+        return Task.from(getTask(id));
     }
 
     /** Applique un JSON Merge Patch : seuls les champs présents dans la requête sont modifiés. */
+    @Transactional
     public Task update(int id, UpdateTaskRequest request) {
-        findById(id);
+        TaskEntity task = getTask(id);
         if (request.getAssigneeId() != null) {
-            roommateService.requireExisting(request.getAssigneeId());
+            task.assignTo(roommateService.getReference(request.getAssigneeId()));
         }
-        return repository.update(id, task -> {
-            Task updated = task;
-            if (request.getDone() != null) {
-                updated = updated.withDone(request.getDone());
-            }
-            if (request.getAssigneeId() != null) {
-                updated = updated.withAssigneeId(request.getAssigneeId());
-            }
-            return updated;
-        }).orElseThrow(() -> notFound(id));
-    }
-
-    /** Réinitialise et réassigne toutes les tâches ayant la récurrence donnée. */
-    public void resetTasks(Recurrence recurrence) {
-        log.info("Réinitialisation des tâches {}", recurrence);
-        repository.findAll().stream()
-                .filter(task -> task.recurrence() == recurrence)
-                .forEach(task -> assignAndReset(task.id()));
+        if (request.getDone() != null) {
+            task.setDone(request.getDone());
+        }
+        return Task.from(task);
     }
 
     /**
-     * Si la tâche est faite : la remet à « non faite » et l'assigne au colocataire suivant.
-     * Une tâche non faite garde son assignation.
+     * Pour chaque tâche faite ayant la récurrence donnée : la remet à « non faite » et l'assigne au
+     * colocataire suivant. Les tâches non faites gardent leur assignation.
      */
+    @Transactional
+    public void resetTasks(Recurrence recurrence) {
+        List<TaskEntity> doneTasks = repository.findByRecurrenceAndDoneTrue(recurrence);
+        log.info("Réinitialisation des tâches {} : {} tâche(s) faite(s)", recurrence, doneTasks.size());
+        rotate(doneTasks);
+    }
+
+    /** Réinitialise et réassigne une tâche si elle est faite. */
+    @Transactional
     public void assignAndReset(int id) {
-        List<Integer> roommateIds = roommateService.findAll().stream().map(Roommate::id).sorted().toList();
-        if (roommateIds.isEmpty()) {
-            log.warn("Aucun colocataire : tâche n°{} non réassignée", id);
+        TaskEntity task = getTask(id);
+        if (task.isDone()) {
+            rotate(List.of(task));
+        }
+    }
+
+    private void rotate(List<TaskEntity> doneTasks) {
+        if (doneTasks.isEmpty()) {
             return;
         }
-        boolean[] updated = {false};
-        repository.update(id, task -> {
-            if (!task.done()) {
-                return task;
-            }
-            updated[0] = true;
-            return task.withDone(false).withAssigneeId(nextAssignee(task.assigneeId(), roommateIds));
-        });
-        log.info(updated[0] ? "Tâche n°{} réinitialisée et réassignée" : "Tâche n°{} non faite : pas de réassignation", id);
+        List<Integer> roommateIds = roommateService.findAllIds();
+        if (roommateIds.isEmpty()) {
+            log.warn("Aucun colocataire : tâches non réassignées");
+            return;
+        }
+        for (TaskEntity task : doneTasks) {
+            int next = nextAssignee(task.getAssignee().getId(), roommateIds);
+            task.setDone(false);
+            task.assignTo(roommateService.getReference(next));
+            log.info("Tâche n°{} réinitialisée et assignée au colocataire n°{}", task.getId(), next);
+        }
     }
 
     /**
@@ -88,7 +93,7 @@ public class TaskService {
         return index < 0 ? roommateIds.getFirst() : roommateIds.get((index + 1) % roommateIds.size());
     }
 
-    private static NotFoundException notFound(int id) {
-        return new NotFoundException("Tâche n°" + id + " introuvable");
+    private TaskEntity getTask(int id) {
+        return repository.findById(id).orElseThrow(() -> new NotFoundException("Tâche n°" + id + " introuvable"));
     }
 }
