@@ -15,8 +15,8 @@ import java.time.Clock;
 import java.time.ZoneId;
 
 import fr.coloc.api.bootstrap.DataSeeder;
-import fr.coloc.api.task.Task;
-import fr.coloc.api.task.TaskService;
+import fr.coloc.api.features.task.models.Task;
+import fr.coloc.api.features.task.TaskService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;

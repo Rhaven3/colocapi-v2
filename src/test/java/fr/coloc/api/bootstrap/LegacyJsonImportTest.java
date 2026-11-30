@@ -10,8 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import fr.coloc.api.TestcontainersConfiguration;
-import fr.coloc.api.roommate.RoommateRepository;
-import fr.coloc.api.task.TaskRepository;
+import fr.coloc.api.features.roommate.RoommateRepository;
+import fr.coloc.api.features.task.TaskRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

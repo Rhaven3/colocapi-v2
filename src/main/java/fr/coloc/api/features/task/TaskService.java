@@ -1,0 +1,103 @@
+package fr.coloc.api.features.task;
+
+import java.util.List;
+
+import fr.coloc.api.common.error.NotFoundException;
+import fr.coloc.api.features.roommate.RoommateService;
+import fr.coloc.api.features.task.models.Recurrence;
+import fr.coloc.api.features.task.models.Task;
+import fr.coloc.api.features.task.models.TaskEntity;
+import fr.coloc.api.features.task.models.UpdateTaskRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(readOnly = true)
+public class TaskService {
+
+    private static final Logger log = LoggerFactory.getLogger(TaskService.class);
+
+    private final TaskRepository repository;
+    private final RoommateService roommateService;
+
+    public TaskService(TaskRepository repository, RoommateService roommateService) {
+        this.repository = repository;
+        this.roommateService = roommateService;
+    }
+
+    public List<Task> findAll() {
+        return repository.findAll(Sort.by("id")).stream().map(Task::from).toList();
+    }
+
+    public Task findById(int id) {
+        return Task.from(getTask(id));
+    }
+
+    /** Applique un JSON Merge Patch : seuls les champs présents dans la requête sont modifiés. */
+    @Transactional
+    public Task update(int id, UpdateTaskRequest request) {
+        TaskEntity task = getTask(id);
+        if (request.getAssigneeId() != null) {
+            task.assignTo(roommateService.getReference(request.getAssigneeId()));
+        }
+        if (request.getDone() != null) {
+            task.setDone(request.getDone());
+        }
+        return Task.from(task);
+    }
+
+    /**
+     * Pour chaque tâche faite ayant la récurrence donnée : la remet à « non faite » et l'assigne au
+     * colocataire suivant. Les tâches non faites gardent leur assignation.
+     */
+    @Transactional
+    public void resetTasks(Recurrence recurrence) {
+        List<TaskEntity> doneTasks = repository.findByRecurrenceAndDoneTrue(recurrence);
+        log.info("Réinitialisation des tâches {} : {} tâche(s) faite(s)", recurrence, doneTasks.size());
+        rotate(doneTasks);
+    }
+
+    /** Réinitialise et réassigne une tâche si elle est faite. */
+    @Transactional
+    public void assignAndReset(int id) {
+        TaskEntity task = getTask(id);
+        if (task.isDone()) {
+            rotate(List.of(task));
+        }
+    }
+
+    private void rotate(List<TaskEntity> doneTasks) {
+        if (doneTasks.isEmpty()) {
+            return;
+        }
+        List<Integer> roommateIds = roommateService.findAllIds();
+        if (roommateIds.isEmpty()) {
+            log.warn("Aucun colocataire : tâches non réassignées");
+            return;
+        }
+        for (TaskEntity task : doneTasks) {
+            int next = nextAssignee(task.getAssignee().getId(), roommateIds);
+            task.setDone(false);
+            task.assignTo(roommateService.getReference(next));
+            log.info("Tâche n°{} réinitialisée et assignée au colocataire n°{}", task.getId(), next);
+        }
+    }
+
+    /**
+     * Colocataire suivant dans l'ordre des identifiants (1 → 2 → 3 → 1…).
+     * Si l'assigné n'existe plus (colocataire parti), la rotation repart du premier colocataire.
+     *
+     * @param roommateIds identifiants des colocataires, triés et non vides
+     */
+    static int nextAssignee(int currentAssignee, List<Integer> roommateIds) {
+        int index = roommateIds.indexOf(currentAssignee);
+        return index < 0 ? roommateIds.getFirst() : roommateIds.get((index + 1) % roommateIds.size());
+    }
+
+    private TaskEntity getTask(int id) {
+        return repository.findById(id).orElseThrow(() -> new NotFoundException("Tâche n°" + id + " introuvable"));
+    }
+}

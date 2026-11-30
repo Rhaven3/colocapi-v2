@@ -3,7 +3,7 @@ package fr.coloc.api.bootstrap;
 import java.nio.file.Path;
 
 import fr.coloc.api.config.ColocProperties;
-import fr.coloc.api.roommate.RoommateRepository;
+import fr.coloc.api.features.roommate.RoommateRepository;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
