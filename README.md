@@ -149,6 +149,8 @@ docker run --rm -v "$PWD:/app" -w /app   -v /var/run/docker.sock:/var/run/docker
 | `ghcr.io/rhaven3/colocapi-v2:latest` | dernier commit de `main` |
 | `ghcr.io/rhaven3/colocapi-v2:sha-<commit>` | un commit précis (pour revenir en arrière) |
 
+L'image est publique : le serveur la récupère sans `docker login`.
+
 Mettre à jour la production (sur le serveur, dans le dossier du Compose) :
 
 ```bash
@@ -197,3 +199,25 @@ volumes:
 Le conteneur tourne avec l'UID 1000 (comme l'utilisateur `node` de l'ancien backend), l'ancien volume reste donc
 lisible. Une fois l'import vérifié, le montage `/app/data` peut être retiré. La sonde de santé Docker utilise
 `/actuator/health`, qui vérifie aussi la connexion à PostgreSQL (`/healthz` reste disponible).
+
+### Premier déploiement (migration depuis l'ancien backend)
+
+Sur le serveur, dans le dossier du Compose du frontend :
+
+1. **Sauvegarder l'ancien volume** avant toute chose :
+   ```bash
+   docker run --rm -v coloc-api-data:/data -v "$PWD":/backup alpine tar czf /backup/coloc-api-data.tar.gz -C /data .
+   ```
+2. **Adapter le Compose** comme dans l'exemple ci-dessus : `image: ghcr.io/rhaven3/colocapi-v2:latest` à la place
+   de `build: ../colocapi-v2`, service `db` PostgreSQL, ancien volume monté sur `/app/data` en lecture seule.
+3. **Démarrer** et suivre les logs :
+   ```bash
+   docker compose pull && docker compose up -d
+   docker compose logs -f api
+   ```
+   L'import doit apparaître (`Import des données de l'ancien backend depuis /app/data`). Si le log indique
+   `Base vide : …`, l'ancien volume n'est pas monté : corriger le Compose et redémarrer, la base étant restée vide
+   l'import se fera au démarrage suivant.
+4. **Vérifier** dans l'appli que les colocataires, tâches, produits et tickets sont bien là.
+5. **Nettoyer** une fois l'import vérifié : retirer le montage `/app/data` et le volume `coloc-api-data` du Compose
+   (garder l'archive de sauvegarde).
