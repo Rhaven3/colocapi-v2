@@ -123,7 +123,8 @@ GitHub Actions (`.github/workflows/ci.yml`) s'exécute à chaque push, sur toute
 
 1. **Build et tests** : `./mvnw verify` ; la spec OpenAPI est publiée en artefact `openapi` (et les rapports
    de tests en artefact `surefire-reports` en cas d'échec) ;
-2. **Image Docker** : vérifie que l'image se construit (sans la publier).
+2. **Image Docker** : sur `main`, construit l'image pour amd64 et arm64 et la publie sur GitHub Container
+   Registry (voir « Docker / production ») ; sur les autres branches, vérifie seulement qu'elle se construit.
 
 Dependabot (`.github/dependabot.yml`) propose chaque semaine les mises à jour de Maven, des images Docker et des
 actions GitHub. Les versions majeures de Java et de PostgreSQL ne sont pas proposées : elles se font à la main.
@@ -140,16 +141,29 @@ docker run --rm -v "$PWD:/app" -w /app   -v /var/run/docker.sock:/var/run/docker
 
 ## Docker / production
 
+À chaque push sur `main` dont les tests passent, la CI publie l'image sur GitHub Container Registry, pour
+`linux/amd64` et `linux/arm64` (instances ARM comme Oracle Ampere) :
+
+| Image | Contenu |
+|---|---|
+| `ghcr.io/rhaven3/colocapi-v2:latest` | dernier commit de `main` |
+| `ghcr.io/rhaven3/colocapi-v2:sha-<commit>` | un commit précis (pour revenir en arrière) |
+
+Mettre à jour la production (sur le serveur, dans le dossier du Compose) :
+
 ```bash
-docker build -t coloc-api .
+docker compose pull api && docker compose up -d api
 ```
+
+Pour revenir à une version précédente, remplacer `latest` par l'étiquette `sha-<commit>` voulue dans le Compose,
+puis relancer la même commande. Construire l'image en local reste possible : `docker build -t coloc-api .`
 
 Exemple de services pour le Compose du frontend (`../coloc/compose.yaml`) :
 
 ```yaml
 services:
   api:
-    build: ../colocapi-v2
+    image: ghcr.io/rhaven3/colocapi-v2:latest
     environment:
       DATABASE_URL: jdbc:postgresql://db:5432/coloc
       DATABASE_USERNAME: coloc
