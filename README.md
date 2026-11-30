@@ -44,6 +44,7 @@ npx openapi-typescript ../colocapi-v2/target/openapi.json -o src/api/schema.d.ts
 
 Découpage par fonctionnalité, chacune en couches `Controller → Service → Repository (Spring Data JPA)` ;
 les entités JPA (`*Entity`) ne sortent pas des services, l'API expose des records dédiés.
+Les conventions de nommage, de code et d'API sont décrites dans [docs/CONVENTIONS.md](docs/CONVENTIONS.md).
 
 ```
 src/main/java/fr/coloc/api
@@ -53,7 +54,10 @@ src/main/java/fr/coloc/api
 │   ├── persistence/ base commune des entités
 │   └── web/         /healthz, pagination
 ├── bootstrap/       initialisation de la base (données de départ, import de l'ancien backend)
-├── roommate/  product/  receipt/  task/  reminder/
+└── features/
+    └── <feature>/   roommate, product, receipt, task, reminder
+        ├── *Controller, *Service, *Repository, exceptions et tâches planifiées de la feature
+        └── models/  entités JPA (*Entity), DTO de réponse, DTO de requête (*Request), enums
 src/main/resources
 ├── db/migration/    migrations Flyway (schéma SQL versionné)
 └── seed/            données de départ d'une installation neuve
@@ -67,7 +71,10 @@ src/main/resources
 - Au démarrage, si la base est **vide** :
   - si `COLOC_LEGACY_IMPORT_DIR` contient les fichiers JSON de l'ancien backend Node.js, ils sont importés
     (en une seule transaction : tout ou rien). Les fichiers sont seulement lus, ils restent intacts ;
-  - sinon, la base reçoit les données de départ (`src/main/resources/seed/`).
+  - sinon, en développement uniquement (`COLOC_SEED_EMPTY_DATABASE=true`, activé par le profil `dev`), la base
+    reçoit les données de départ (`src/main/resources/seed/`) ;
+  - sinon (production), la base reste vide et un avertissement est journalisé : une base vide en production
+    signale un problème (volume perdu, mauvaise `DATABASE_URL`…) qu'il ne faut pas masquer.
 - Une base déjà remplie n'est jamais modifiée au démarrage.
 
 ### Tâches planifiées
@@ -76,12 +83,13 @@ src/main/resources
 |-------------|----------------------------------------------|
 | `DAILY`     | tous les jours à 6h                          |
 | `WEEKLY`    | le lundi à 7h                                |
-| `BIWEEKLY`  | le lundi à 7h, semaines ISO paires           |
+| `BIWEEKLY`  | un lundi sur deux à 7h (à partir du 5 janvier 2026) |
 | `MONTHLY`   | le 1er du mois à 1h                          |
 | `QUARTERLY` | le 1er janvier, avril, juillet, octobre à 1h |
 
 Une tâche faite est remise à « non faite » et assignée au colocataire suivant (1 → 2 → 3 → 1).
-Le fuseau horaire est celui de la JVM (variable `TZ` dans le conteneur, UTC par défaut).
+Les heures sont celles du fuseau de la coloc (`COLOC_TIME_ZONE`, `Europe/Paris` par défaut), quel que soit
+le fuseau de la JVM ou du conteneur. Ce fuseau définit aussi les jours des filtres `from`/`to` des tickets.
 
 ## Configuration
 
@@ -90,7 +98,9 @@ Le fuseau horaire est celui de la JVM (variable `TZ` dans le conteneur, UTC par 
 | `DATABASE_URL`            | `jdbc:postgresql://localhost:5432/coloc`  | URL JDBC de PostgreSQL                       |
 | `DATABASE_USERNAME`       | `coloc`                                   | utilisateur PostgreSQL                       |
 | `DATABASE_PASSWORD`       | `coloc`                                   | mot de passe PostgreSQL                      |
+| `COLOC_TIME_ZONE`         | `Europe/Paris`                            | fuseau des tâches planifiées et des filtres par date |
 | `COLOC_LEGACY_IMPORT_DIR` | `/app/data` dans l'image Docker           | JSON de l'ancien backend à importer          |
+| `COLOC_SEED_EMPTY_DATABASE` | `false` (`true` avec le profil `dev`)   | données de départ dans une base vide         |
 | `PORT`                    | `3000`                                    | port HTTP                                    |
 | `HOST`                    | `0.0.0.0`                                 | adresse d'écoute                             |
 | `API_DOCS_ENABLED`        | `true`                                    | active Swagger UI et `/v3/api-docs`          |
@@ -105,7 +115,8 @@ Prérequis : JDK 25 (Maven est fourni par le wrapper) et Docker.
 ```
 
 `spring-boot:run` démarre et configure automatiquement la base de `compose.yaml` (port 5432,
-utilisateur/mot de passe `coloc`). Les tests utilisent un PostgreSQL éphémère lancé par Testcontainers.
+utilisateur/mot de passe `coloc`) et active le profil `dev` (`application-dev.properties`), qui remplit une base
+vide avec les données de départ. Depuis un IDE, lancer `ColocapiApplication` avec le profil `dev`. Les tests utilisent un PostgreSQL éphémère lancé par Testcontainers.
 
 Sans JDK installé, on peut builder dans Docker (le socket Docker est nécessaire pour Testcontainers) :
 
