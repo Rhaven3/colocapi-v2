@@ -32,8 +32,11 @@ public class DatabaseInitializer {
     private final Path legacyImportDir;
     private final boolean seedEmptyDatabase;
 
-    public DatabaseInitializer(RoommateRepository roommateRepository, LegacyJsonImporter legacyJsonImporter,
-                               DataSeeder dataSeeder, ColocProperties properties) {
+    public DatabaseInitializer(
+            RoommateRepository roommateRepository,
+            LegacyJsonImporter legacyJsonImporter,
+            DataSeeder dataSeeder,
+            ColocProperties properties) {
         this.roommateRepository = roommateRepository;
         this.legacyJsonImporter = legacyJsonImporter;
         this.dataSeeder = dataSeeder;
@@ -52,8 +55,9 @@ public class DatabaseInitializer {
         } else if (seedEmptyDatabase) {
             dataSeeder.seed();
         } else {
-            log.warn("Base vide : aucune donnée de l'ancien backend à importer et données de départ désactivées "
-                    + "(coloc.seed-empty-database=false). Vérifiez la connexion à la base si elle devait contenir des données.");
+            log.warn(
+                    "Base vide : aucune donnée de l'ancien backend à importer et données de départ désactivées "
+                            + "(coloc.seed-empty-database=false). Vérifiez la connexion à la base si elle devait contenir des données.");
         }
     }
 }

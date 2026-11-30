@@ -17,19 +17,19 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
-import fr.coloc.api.features.product.models.ProductCategoryEntity;
 import fr.coloc.api.features.product.ProductCategoryRepository;
-import fr.coloc.api.features.product.models.ProductEntity;
 import fr.coloc.api.features.product.ProductRepository;
-import fr.coloc.api.features.receipt.models.ReceiptEntity;
+import fr.coloc.api.features.product.models.ProductCategoryEntity;
+import fr.coloc.api.features.product.models.ProductEntity;
 import fr.coloc.api.features.receipt.ReceiptRepository;
-import fr.coloc.api.features.reminder.models.ReminderEntity;
+import fr.coloc.api.features.receipt.models.ReceiptEntity;
 import fr.coloc.api.features.reminder.ReminderRepository;
-import fr.coloc.api.features.roommate.models.RoommateEntity;
+import fr.coloc.api.features.reminder.models.ReminderEntity;
 import fr.coloc.api.features.roommate.RoommateRepository;
+import fr.coloc.api.features.roommate.models.RoommateEntity;
+import fr.coloc.api.features.task.TaskRepository;
 import fr.coloc.api.features.task.models.Recurrence;
 import fr.coloc.api.features.task.models.TaskEntity;
-import fr.coloc.api.features.task.TaskRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -61,21 +61,22 @@ public class LegacyJsonImporter {
             "mensuel", Recurrence.MONTHLY,
             "tri-mensuel", Recurrence.QUARTERLY);
 
-    record LegacyRoommate(int id, String name, String initial, String color) {
-    }
+    record LegacyRoommate(int id, String name, String initial, String color) {}
 
-    record LegacyCategory(int id, String name, String unite, int treshold) {
-    }
+    record LegacyCategory(int id, String name, String unite, int treshold) {}
 
-    record LegacyProduct(String id, int quantity, int category, int buyer) {
-    }
+    record LegacyProduct(String id, int quantity, int category, int buyer) {}
 
-    record LegacyReceipt(String productId, int roommateId, BigDecimal price, String date) {
-    }
+    record LegacyReceipt(String productId, int roommateId, BigDecimal price, String date) {}
 
-    record LegacyTask(int id, String name, String description, String recurrence, Integer day,
-                      Integer roommateAssigned, Boolean done) {
-    }
+    record LegacyTask(
+            int id,
+            String name,
+            String description,
+            String recurrence,
+            Integer day,
+            Integer roommateAssigned,
+            Boolean done) {}
 
     private final JsonMapper jsonMapper;
     private final Clock clock;
@@ -86,10 +87,15 @@ public class LegacyJsonImporter {
     private final TaskRepository taskRepository;
     private final ReminderRepository reminderRepository;
 
-    public LegacyJsonImporter(JsonMapper jsonMapper, Clock clock, RoommateRepository roommateRepository,
-                              ProductCategoryRepository categoryRepository, ProductRepository productRepository,
-                              ReceiptRepository receiptRepository, TaskRepository taskRepository,
-                              ReminderRepository reminderRepository) {
+    public LegacyJsonImporter(
+            JsonMapper jsonMapper,
+            Clock clock,
+            RoommateRepository roommateRepository,
+            ProductCategoryRepository categoryRepository,
+            ProductRepository productRepository,
+            ReceiptRepository receiptRepository,
+            TaskRepository taskRepository,
+            ReminderRepository reminderRepository) {
         this.jsonMapper = jsonMapper;
         this.clock = clock;
         this.roommateRepository = roommateRepository;
@@ -111,14 +117,16 @@ public class LegacyJsonImporter {
         log.warn("Import des données de l'ancien backend depuis {}", dir);
         Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
 
-        List<RoommateEntity> roommates = roommateRepository.saveAll(read(dir, "roommates", LegacyRoommate.class).stream()
-                .map(r -> new RoommateEntity(r.id(), r.name(), r.initial(), r.color()))
-                .toList());
+        List<RoommateEntity> roommates =
+                roommateRepository.saveAll(read(dir, "roommates", LegacyRoommate.class).stream()
+                        .map(r -> new RoommateEntity(r.id(), r.name(), r.initial(), r.color()))
+                        .toList());
         Map<Integer, RoommateEntity> roommatesById = new HashMap<>();
         roommates.forEach(r -> roommatesById.put(r.getId(), r));
 
         Map<Integer, ProductCategoryEntity> categoriesById = new HashMap<>();
-        categoryRepository.saveAll(read(dir, "product-categories", LegacyCategory.class).stream()
+        categoryRepository
+                .saveAll(read(dir, "product-categories", LegacyCategory.class).stream()
                         .map(c -> new ProductCategoryEntity(c.id(), c.name(), c.unite(), c.treshold()))
                         .toList())
                 .forEach(c -> categoriesById.put(c.getId(), c));
@@ -127,9 +135,12 @@ public class LegacyJsonImporter {
         Map<String, UUID> productIds = new HashMap<>();
         List<ReceiptEntity> receipts = new ArrayList<>();
         for (LegacyReceipt r : read(dir, "receipts", LegacyReceipt.class)) {
-            receipts.add(new ReceiptEntity(UUID.randomUUID(), productIdFor(r.productId(), productIds),
+            receipts.add(new ReceiptEntity(
+                    UUID.randomUUID(),
+                    productIdFor(r.productId(), productIds),
                     require(roommatesById, r.roommateId(), "colocataire d'un ticket"),
-                    toCents(r.price()), toInstant(r.date())));
+                    toCents(r.price()),
+                    toInstant(r.date())));
         }
         receiptRepository.saveAll(receipts);
 
@@ -139,8 +150,11 @@ public class LegacyJsonImporter {
                     Optional<ReceiptEntity> receipt = receipts.stream()
                             .filter(r -> r.getProductId().equals(id))
                             .reduce((first, last) -> last);
-                    return new ProductEntity(id, require(categoriesById, p.category(), "catégorie d'un produit"),
-                            p.quantity(), require(roommatesById, p.buyer(), "acheteur d'un produit"),
+                    return new ProductEntity(
+                            id,
+                            require(categoriesById, p.category(), "catégorie d'un produit"),
+                            p.quantity(),
+                            require(roommatesById, p.buyer(), "acheteur d'un produit"),
                             receipt.map(ReceiptEntity::getPurchasedAt).orElse(now),
                             receipt.map(ReceiptEntity::getId).orElse(null));
                 })
@@ -152,7 +166,10 @@ public class LegacyJsonImporter {
                 .min((a, b) -> Integer.compare(a.getId(), b.getId()))
                 .orElseThrow(() -> new IllegalStateException("Aucun colocataire : impossible d'assigner les tâches"));
         taskRepository.saveAll(read(dir, "tasks", LegacyTask.class).stream()
-                .map(t -> new TaskEntity(t.id(), t.name(), t.description() == null ? "" : t.description(),
+                .map(t -> new TaskEntity(
+                        t.id(),
+                        t.name(),
+                        t.description() == null ? "" : t.description(),
                         toRecurrence(t),
                         t.day() != null && t.day() >= 1 && t.day() <= 7 ? t.day() : null,
                         assigneeOf(t, roommatesById, firstRoommate),
@@ -164,8 +181,13 @@ public class LegacyJsonImporter {
                 .mapToObj(i -> new ReminderEntity(i + 1, texts.get(i)))
                 .toList());
 
-        log.warn("Import terminé : {} colocataires, {} produits, {} tickets, {} tâches, {} rappels",
-                roommates.size(), products.size(), receipts.size(), taskRepository.count(), texts.size());
+        log.warn(
+                "Import terminé : {} colocataires, {} produits, {} tickets, {} tâches, {} rappels",
+                roommates.size(),
+                products.size(),
+                receipts.size(),
+                taskRepository.count(),
+                texts.size());
     }
 
     private <T> List<T> read(Path dir, String name, Class<T> type) {
@@ -173,23 +195,28 @@ public class LegacyJsonImporter {
         if (!Files.isRegularFile(file) || file.toFile().length() == 0) {
             return List.of();
         }
-        return jsonMapper.readValue(file.toFile(), jsonMapper.getTypeFactory().constructCollectionType(List.class, type));
+        return jsonMapper.readValue(
+                file.toFile(), jsonMapper.getTypeFactory().constructCollectionType(List.class, type));
     }
 
     private static <T> T require(Map<Integer, T> byId, int id, String what) {
         T entity = byId.get(id);
         if (entity == null) {
-            throw new IllegalStateException("Import impossible : " + what + " fait référence à l'identifiant inconnu " + id);
+            throw new IllegalStateException(
+                    "Import impossible : " + what + " fait référence à l'identifiant inconnu " + id);
         }
         return entity;
     }
 
-    private static RoommateEntity assigneeOf(LegacyTask task, Map<Integer, RoommateEntity> roommatesById,
-                                             RoommateEntity firstRoommate) {
+    private static RoommateEntity assigneeOf(
+            LegacyTask task, Map<Integer, RoommateEntity> roommatesById, RoommateEntity firstRoommate) {
         RoommateEntity assignee = task.roommateAssigned() == null ? null : roommatesById.get(task.roommateAssigned());
         if (assignee == null) {
-            log.warn("Tâche n°{} : colocataire n°{} inexistant, tâche assignée au colocataire n°{}",
-                    task.id(), task.roommateAssigned(), firstRoommate.getId());
+            log.warn(
+                    "Tâche n°{} : colocataire n°{} inexistant, tâche assignée au colocataire n°{}",
+                    task.id(),
+                    task.roommateAssigned(),
+                    firstRoommate.getId());
             return firstRoommate;
         }
         return assignee;

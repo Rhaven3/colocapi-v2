@@ -7,7 +7,10 @@ import org.springframework.http.HttpStatus;
 public class TaskNotDoneException extends ApiException {
 
     public TaskNotDoneException(int taskId) {
-        super(HttpStatus.UNPROCESSABLE_CONTENT, "task-not-done", "Tâche non faite",
+        super(
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                "task-not-done",
+                "Tâche non faite",
                 "La tâche n°" + taskId + " n'est pas faite : elle ne peut pas être passée au colocataire suivant");
     }
 }

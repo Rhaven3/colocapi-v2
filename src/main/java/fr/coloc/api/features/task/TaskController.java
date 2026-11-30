@@ -44,23 +44,21 @@ public class TaskController {
         return service.findById(taskId);
     }
 
-    @Operation(
-            summary = "Modifie l'état ou l'assignation d'une tâche",
-            description = """
+    @Operation(summary = "Modifie l'état ou l'assignation d'une tâche", description = """
                     JSON Merge Patch (RFC 7396) : seuls les champs envoyés sont modifiés. \
                     Idempotent : envoyer deux fois `{"done": true}` donne le même résultat.""")
     @ApiResponse(responseCode = "200", description = "Tâche modifiée")
     @ApiResponse(responseCode = "400", description = "Corps invalide")
     @ApiResponse(responseCode = "404", description = "Tâche introuvable")
     @ApiResponse(responseCode = "422", description = "Colocataire inexistant")
-    @PatchMapping(path = "/{taskId}", consumes = {MERGE_PATCH_JSON, MediaType.APPLICATION_JSON_VALUE})
+    @PatchMapping(
+            path = "/{taskId}",
+            consumes = {MERGE_PATCH_JSON, MediaType.APPLICATION_JSON_VALUE})
     public Task update(@PathVariable int taskId, @Valid @RequestBody UpdateTaskRequest request) {
         return service.update(taskId, request);
     }
 
-    @Operation(
-            summary = "Passe une tâche faite au colocataire suivant",
-            description = """
+    @Operation(summary = "Passe une tâche faite au colocataire suivant", description = """
                     Remet la tâche à « non faite » et l'assigne au colocataire suivant dans l'ordre de rotation \
                     (1 → 2 → 3 → 1), comme la réinitialisation planifiée mais sans l'attendre. \
                     Pour choisir un colocataire précis, utiliser `PATCH /api/tasks/{taskId}` avec `assigneeId`.""")

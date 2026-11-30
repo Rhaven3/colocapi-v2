@@ -12,11 +12,11 @@ import org.springframework.data.domain.Page;
  */
 public record PageResponse<T>(List<T> content, PageMetadata page) {
 
-    public record PageMetadata(int number, int size, long totalElements, int totalPages) {
-    }
+    public record PageMetadata(int number, int size, long totalElements, int totalPages) {}
 
     public static <T> PageResponse<T> of(Page<T> page) {
-        return new PageResponse<>(page.getContent(),
+        return new PageResponse<>(
+                page.getContent(),
                 new PageMetadata(page.getNumber(), page.getSize(), page.getTotalElements(), page.getTotalPages()));
     }
 }

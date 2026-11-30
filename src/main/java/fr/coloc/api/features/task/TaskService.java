@@ -40,11 +40,13 @@ public class TaskService {
     @Transactional
     public Task update(int id, UpdateTaskRequest request) {
         TaskEntity task = getTask(id);
-        if (request.getAssigneeId() != null) {
-            task.assignTo(roommateService.getReference(request.getAssigneeId()));
+        Integer assigneeId = request.getAssigneeId();
+        if (assigneeId != null) {
+            task.assignTo(roommateService.getReference(assigneeId));
         }
-        if (request.getDone() != null) {
-            task.setDone(request.getDone());
+        Boolean done = request.getDone();
+        if (done != null) {
+            task.setDone(done);
         }
         return Task.from(task);
     }

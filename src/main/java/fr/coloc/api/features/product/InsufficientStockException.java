@@ -7,7 +7,10 @@ import org.springframework.http.HttpStatus;
 public class InsufficientStockException extends ApiException {
 
     public InsufficientStockException(int requested, long available) {
-        super(HttpStatus.UNPROCESSABLE_CONTENT, "insufficient-stock", "Stock insuffisant",
+        super(
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                "insufficient-stock",
+                "Stock insuffisant",
                 requested + " demandés, " + available + " disponibles");
         getBody().setProperty("requested", requested);
         getBody().setProperty("available", available);

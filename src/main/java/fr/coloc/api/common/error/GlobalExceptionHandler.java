@@ -4,9 +4,10 @@ import java.io.UncheckedIOException;
 import java.net.URI;
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.MessageSourceResolvable;
+import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -32,8 +33,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     /** Erreur de validation sur un champ ou un paramètre. */
-    public record FieldViolation(String field, String message) {
-    }
+    public record FieldViolation(String field, String message) {}
 
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
@@ -41,7 +41,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         List<FieldViolation> errors = ex.getBindingResult().getAllErrors().stream()
                 .map(error -> new FieldViolation(
                         error instanceof FieldError fieldError ? fieldError.getField() : error.getObjectName(),
-                        error.getDefaultMessage()))
+                        messageOrDefault(error.getDefaultMessage())))
                 .toList();
         return ResponseEntity.badRequest().body(validationProblem(errors));
     }
@@ -51,19 +51,26 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             HandlerMethodValidationException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         List<FieldViolation> errors = ex.getParameterValidationResults().stream()
                 .flatMap(result -> result.getResolvableErrors().stream()
-                        .map(MessageSourceResolvable::getDefaultMessage)
-                        .map(message -> new FieldViolation(result.getMethodParameter().getParameterName(), message)))
+                        .map(error -> new FieldViolation(
+                                parameterName(result.getMethodParameter()),
+                                messageOrDefault(error.getDefaultMessage()))))
                 .toList();
         return ResponseEntity.badRequest().body(validationProblem(errors));
     }
 
     /** {@code null} explicite sur un champ qui ne l'accepte pas (ex. {@code "assigneeId": null}). */
     @Override
-    protected ResponseEntity<Object> handleHttpMessageNotReadable(
+    protected @Nullable ResponseEntity<Object> handleHttpMessageNotReadable(
             HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         if (ex.getMostSpecificCause() instanceof InvalidNullException nullException) {
-            String field = nullException.getPath().isEmpty() ? null : nullException.getPath().getLast().getPropertyName();
-            return ResponseEntity.badRequest().body(validationProblem(List.of(new FieldViolation(field, "ne doit pas être nul"))));
+            String field = nullException.getPath().isEmpty()
+                    ? null
+                    : nullException.getPath().getLast().getPropertyName();
+            if (field == null) {
+                field = "body";
+            }
+            return ResponseEntity.badRequest()
+                    .body(validationProblem(List.of(new FieldViolation(field, "ne doit pas être nul"))));
         }
         return super.handleHttpMessageNotReadable(ex, headers, status, request);
     }
@@ -74,8 +81,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Erreur d'accès aux données");
     }
 
+    /** Message de validation ; Bean Validation en fournit toujours un, la valeur par défaut n'est qu'un filet. */
+    private static String messageOrDefault(@Nullable String message) {
+        return message != null ? message : "valeur invalide";
+    }
+
+    /** Nom du paramètre ; sans l'option de compilation -parameters, celui que javac génère (arg0, arg1…). */
+    private static String parameterName(MethodParameter parameter) {
+        String name = parameter.getParameterName();
+        return name != null ? name : "arg" + parameter.getParameterIndex();
+    }
+
     private static ProblemDetail validationProblem(List<FieldViolation> errors) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "La requête contient des valeurs invalides");
+        ProblemDetail problem =
+                ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "La requête contient des valeurs invalides");
         problem.setType(URI.create("urn:coloc:problem:validation"));
         problem.setTitle("Requête invalide");
         problem.setProperty("errors", errors);

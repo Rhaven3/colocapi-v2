@@ -7,5 +7,6 @@ import jakarta.validation.constraints.NotNull;
 @Schema(name = "CreateConsumption")
 public record CreateConsumptionRequest(
         @Schema(description = "Quantité consommée", example = "3", requiredMode = Schema.RequiredMode.REQUIRED)
-        @NotNull @Min(1) Integer quantity) {
-}
+        @NotNull
+        @Min(1)
+        Integer quantity) {}

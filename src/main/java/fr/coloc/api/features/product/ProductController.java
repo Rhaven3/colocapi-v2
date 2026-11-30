@@ -49,7 +49,9 @@ public class ProductController {
     }
 
     @Operation(summary = "Enregistre un achat (crée un lot et le ticket associé)")
-    @ApiResponse(responseCode = "201", description = "Lot créé",
+    @ApiResponse(
+            responseCode = "201",
+            description = "Lot créé",
             headers = @Header(name = "Location", description = "URL du lot créé"))
     @ApiResponse(responseCode = "400", description = "Corps invalide")
     @ApiResponse(responseCode = "422", description = "Catégorie ou colocataire inexistant")
@@ -57,7 +59,9 @@ public class ProductController {
     public ResponseEntity<Product> create(@Valid @RequestBody CreateProductRequest request) {
         Product product = service.create(request);
         URI location = ServletUriComponentsBuilder.fromCurrentRequestUri()
-                .path("/{id}").buildAndExpand(product.id()).toUri();
+                .path("/{id}")
+                .buildAndExpand(product.id())
+                .toUri();
         return ResponseEntity.created(location).body(product);
     }
 }

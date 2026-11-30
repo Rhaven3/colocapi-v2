@@ -25,6 +25,7 @@ public abstract class ApiException extends ErrorResponseException {
 
     @Override
     public String getMessage() {
-        return getBody().getDetail();
+        String detail = getBody().getDetail();
+        return detail != null ? detail : super.getMessage();
     }
 }

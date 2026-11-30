@@ -11,12 +11,12 @@ public class ProductCategoryEntity extends AssignedIdEntity<Integer> {
 
     @Id
     private Integer id;
+
     private String name;
     private String unit;
     private int threshold;
 
-    protected ProductCategoryEntity() {
-    }
+    protected ProductCategoryEntity() {}
 
     public ProductCategoryEntity(int id, String name, String unit, int threshold) {
         this.id = id;

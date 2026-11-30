@@ -18,5 +18,4 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *                        (variable d'environnement {@code COLOC_SEED_EMPTY_DATABASE})
  */
 @ConfigurationProperties(prefix = "coloc")
-public record ColocProperties(Path legacyImportDir, ZoneId timeZone, boolean seedEmptyDatabase) {
-}
+public record ColocProperties(Path legacyImportDir, ZoneId timeZone, boolean seedEmptyDatabase) {}

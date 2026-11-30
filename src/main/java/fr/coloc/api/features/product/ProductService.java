@@ -27,11 +27,12 @@ public class ProductService {
     private final ReceiptService receiptService;
     private final Clock clock;
 
-    public ProductService(ProductRepository productRepository,
-                          ProductCategoryService categoryService,
-                          RoommateService roommateService,
-                          ReceiptService receiptService,
-                          Clock clock) {
+    public ProductService(
+            ProductRepository productRepository,
+            ProductCategoryService categoryService,
+            RoommateService roommateService,
+            ReceiptService receiptService,
+            Clock clock) {
         this.productRepository = productRepository;
         this.categoryService = categoryService;
         this.roommateService = roommateService;
@@ -48,7 +49,9 @@ public class ProductService {
     }
 
     public Product findById(UUID id) {
-        return productRepository.findById(id).map(Product::from)
+        return productRepository
+                .findById(id)
+                .map(Product::from)
                 .orElseThrow(() -> new NotFoundException("Produit " + id + " introuvable"));
     }
 

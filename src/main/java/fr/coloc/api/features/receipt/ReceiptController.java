@@ -34,12 +34,15 @@ public class ReceiptController {
     @ApiResponse(responseCode = "400", description = "Paramètres invalides")
     @GetMapping
     public PageResponse<Receipt> search(
-            @Parameter(description = "Filtre sur l'acheteur")
-            @RequestParam(required = false) Integer roommateId,
+            @Parameter(description = "Filtre sur l'acheteur") @RequestParam(required = false) Integer roommateId,
             @Parameter(description = "Date de début incluse")
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                    @RequestParam(required = false)
+                    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate from,
             @Parameter(description = "Date de fin incluse")
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                    @RequestParam(required = false)
+                    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate to,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
         return service.search(roommateId, from, to, page, size);

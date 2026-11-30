@@ -20,14 +20,15 @@ public class ReceiptEntity extends AssignedIdEntity<UUID> {
     private UUID id;
     /** Pas d'association : le lot peut avoir été consommé (et supprimé) depuis l'achat. */
     private UUID productId;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "roommate_id")
     private RoommateEntity roommate;
+
     private int priceCents;
     private Instant purchasedAt;
 
-    protected ReceiptEntity() {
-    }
+    protected ReceiptEntity() {}
 
     public ReceiptEntity(UUID id, UUID productId, RoommateEntity roommate, int priceCents, Instant purchasedAt) {
         this.id = id;

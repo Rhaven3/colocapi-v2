@@ -10,8 +10,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 public class ColocapiApplication {
 
-	public static void main(String[] args) {
-		SpringApplication.run(ColocapiApplication.class, args);
-	}
-
+    public static void main(String[] args) {
+        SpringApplication.run(ColocapiApplication.class, args);
+    }
 }

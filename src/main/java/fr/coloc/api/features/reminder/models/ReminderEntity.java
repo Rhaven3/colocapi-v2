@@ -11,10 +11,10 @@ public class ReminderEntity extends AssignedIdEntity<Integer> {
 
     @Id
     private Integer id;
+
     private String text;
 
-    protected ReminderEntity() {
-    }
+    protected ReminderEntity() {}
 
     public ReminderEntity(int id, String text) {
         this.id = id;
