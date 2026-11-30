@@ -44,6 +44,7 @@ npx openapi-typescript ../colocapi-v2/target/openapi.json -o src/api/schema.d.ts
 
 Découpage par fonctionnalité, chacune en couches `Controller → Service → Repository (Spring Data JPA)` ;
 les entités JPA (`*Entity`) ne sortent pas des services, l'API expose des records dédiés.
+Les conventions de nommage, de code et d'API sont décrites dans [docs/CONVENTIONS.md](docs/CONVENTIONS.md).
 
 ```
 src/main/java/fr/coloc/api
@@ -53,7 +54,10 @@ src/main/java/fr/coloc/api
 │   ├── persistence/ base commune des entités
 │   └── web/         /healthz, pagination
 ├── bootstrap/       initialisation de la base (données de départ, import de l'ancien backend)
-├── roommate/  product/  receipt/  task/  reminder/
+└── features/
+    └── <feature>/   roommate, product, receipt, task, reminder
+        ├── *Controller, *Service, *Repository, exceptions et tâches planifiées de la feature
+        └── models/  entités JPA (*Entity), DTO de réponse, DTO de requête (*Request), enums
 src/main/resources
 ├── db/migration/    migrations Flyway (schéma SQL versionné)
 └── seed/            données de départ d'une installation neuve
