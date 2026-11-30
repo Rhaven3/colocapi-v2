@@ -1,5 +1,7 @@
 # colocapi-v2
 
+[![CI](https://github.com/Rhaven3/colocapi-v2/actions/workflows/ci.yml/badge.svg)](https://github.com/Rhaven3/colocapi-v2/actions/workflows/ci.yml)
+
 API de l'appli Coloc sous **Java 25 (LTS)** et **Spring Boot 4.2**. Elle remplace l'ancien backend Node.js (`colocapi`).
 
 ## Documentation de l'API
@@ -114,6 +116,17 @@ Prérequis : JDK 25 (Maven est fourni par le wrapper) et Docker.
 ./mvnw spring-boot:run   # démarre PostgreSQL (compose.yaml) puis l'API sur http://localhost:3000
 ./mvnw verify            # compile + tests (PostgreSQL via Testcontainers) + export de target/openapi.json
 ```
+
+### Intégration continue
+
+GitHub Actions (`.github/workflows/ci.yml`) s'exécute à chaque push, sur toutes les branches :
+
+1. **Build et tests** : `./mvnw verify` ; la spec OpenAPI est publiée en artefact `openapi` (et les rapports
+   de tests en artefact `surefire-reports` en cas d'échec) ;
+2. **Image Docker** : vérifie que l'image se construit (sans la publier).
+
+Dependabot (`.github/dependabot.yml`) propose chaque semaine les mises à jour de Maven, des images Docker et des
+actions GitHub. Les versions majeures de Java et de PostgreSQL ne sont pas proposées : elles se font à la main.
 
 `spring-boot:run` démarre et configure automatiquement la base de `compose.yaml` (port 5432,
 utilisateur/mot de passe `coloc`) et active le profil `dev` (`application-dev.properties`), qui remplit une base
