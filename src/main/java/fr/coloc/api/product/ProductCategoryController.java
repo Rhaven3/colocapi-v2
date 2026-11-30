@@ -28,7 +28,7 @@ public class ProductCategoryController {
 
     @Operation(summary = "Liste des catégories, avec leur stock calculé")
     @GetMapping
-    public List<ProductCategoryResponse> findAll() {
+    public List<ProductCategory> findAll() {
         return service.findAll();
     }
 
@@ -36,7 +36,7 @@ public class ProductCategoryController {
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "404", description = "Catégorie introuvable")
     @GetMapping("/{categoryId}")
-    public ProductCategoryResponse findById(@PathVariable int categoryId) {
+    public ProductCategory findById(@PathVariable int categoryId) {
         return service.findById(categoryId);
     }
 

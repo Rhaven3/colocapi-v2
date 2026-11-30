@@ -22,16 +22,16 @@ public class ProductCategoryService {
         this.productRepository = productRepository;
     }
 
-    public List<ProductCategoryResponse> findAll() {
+    public List<ProductCategory> findAll() {
         Map<Integer, Long> stockByCategory = productRepository.stockByCategory().stream()
                 .collect(Collectors.toMap(ProductRepository.CategoryStock::getCategoryId, ProductRepository.CategoryStock::getStock));
         return categoryRepository.findAll(Sort.by("id")).stream()
-                .map(c -> ProductCategoryResponse.of(c, stockByCategory.getOrDefault(c.getId(), 0L)))
+                .map(c -> ProductCategory.of(c, stockByCategory.getOrDefault(c.getId(), 0L)))
                 .toList();
     }
 
-    public ProductCategoryResponse findById(int id) {
-        return ProductCategoryResponse.of(getCategory(id), productRepository.stockOf(id));
+    public ProductCategory findById(int id) {
+        return ProductCategory.of(getCategory(id), productRepository.stockOf(id));
     }
 
     /**
