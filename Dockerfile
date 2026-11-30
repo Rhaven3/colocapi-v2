@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1
 
-FROM eclipse-temurin:25-jdk AS build
+# Le build Maven tourne sur l'architecture de la machine de build ($BUILDPLATFORM) : le jar est le même pour
+# toutes les architectures, seule l'image d'exécution est déclinée (amd64, arm64). Évite d'émuler Maven en arm64.
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk AS build
 
 WORKDIR /workspace
 
