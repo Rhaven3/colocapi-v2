@@ -32,10 +32,13 @@ class LegacyJsonImportTest {
 
     @Autowired
     MockMvc mvc;
+
     @Autowired
     DatabaseInitializer databaseInitializer;
+
     @Autowired
     RoommateRepository roommateRepository;
+
     @Autowired
     TaskRepository taskRepository;
 
@@ -69,7 +72,9 @@ class LegacyJsonImportTest {
                 .andExpect(jsonPath("$[0].purchasedAt").value("2026-09-23T00:00:00Z"))
                 .andExpect(jsonPath("$[1].id").value("a4e3dc23-809f-4018-ab19-f76b9840d9d9"))
                 .andExpect(jsonPath("$[1].purchasedAt").value("2026-09-28T14:53:01.757Z"))
-                .andReturn().getResponse().getContentAsString();
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
 
         String receiptId = JsonPath.read(body, "$[0].receiptId");
         mvc.perform(get("/api/receipts/" + receiptId))

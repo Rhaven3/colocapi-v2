@@ -25,13 +25,17 @@ public class RoommateService {
     }
 
     public Roommate findById(int id) {
-        return repository.findById(id).map(Roommate::from)
+        return repository
+                .findById(id)
+                .map(Roommate::from)
                 .orElseThrow(() -> new NotFoundException("Colocataire n°" + id + " introuvable"));
     }
 
     /** Identifiants des colocataires, triés (ordre de rotation des tâches). */
     public List<Integer> findAllIds() {
-        return repository.findAll(Sort.by("id")).stream().map(RoommateEntity::getId).toList();
+        return repository.findAll(Sort.by("id")).stream()
+                .map(RoommateEntity::getId)
+                .toList();
     }
 
     /**

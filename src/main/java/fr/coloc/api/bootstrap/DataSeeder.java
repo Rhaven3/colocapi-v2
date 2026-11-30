@@ -5,15 +5,15 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.List;
 
-import fr.coloc.api.features.product.models.ProductCategoryEntity;
 import fr.coloc.api.features.product.ProductCategoryRepository;
-import fr.coloc.api.features.reminder.models.ReminderEntity;
+import fr.coloc.api.features.product.models.ProductCategoryEntity;
 import fr.coloc.api.features.reminder.ReminderRepository;
-import fr.coloc.api.features.roommate.models.RoommateEntity;
+import fr.coloc.api.features.reminder.models.ReminderEntity;
 import fr.coloc.api.features.roommate.RoommateRepository;
+import fr.coloc.api.features.roommate.models.RoommateEntity;
+import fr.coloc.api.features.task.TaskRepository;
 import fr.coloc.api.features.task.models.Recurrence;
 import fr.coloc.api.features.task.models.TaskEntity;
-import fr.coloc.api.features.task.TaskRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
@@ -30,18 +30,20 @@ public class DataSeeder {
 
     private static final Logger log = LoggerFactory.getLogger(DataSeeder.class);
 
-    record SeedRoommate(int id, String name, String initial, String color) {
-    }
+    record SeedRoommate(int id, String name, String initial, String color) {}
 
-    record SeedCategory(int id, String name, String unit, int threshold) {
-    }
+    record SeedCategory(int id, String name, String unit, int threshold) {}
 
-    record SeedTask(int id, String name, String description, Recurrence recurrence,
-                    Integer preferredDayOfWeek, int assigneeId, boolean done) {
-    }
+    record SeedTask(
+            int id,
+            String name,
+            String description,
+            Recurrence recurrence,
+            Integer preferredDayOfWeek,
+            int assigneeId,
+            boolean done) {}
 
-    record SeedReminder(int id, String text) {
-    }
+    record SeedReminder(int id, String text) {}
 
     private final JsonMapper jsonMapper;
     private final RoommateRepository roommateRepository;
@@ -49,9 +51,12 @@ public class DataSeeder {
     private final TaskRepository taskRepository;
     private final ReminderRepository reminderRepository;
 
-    public DataSeeder(JsonMapper jsonMapper, RoommateRepository roommateRepository,
-                      ProductCategoryRepository categoryRepository, TaskRepository taskRepository,
-                      ReminderRepository reminderRepository) {
+    public DataSeeder(
+            JsonMapper jsonMapper,
+            RoommateRepository roommateRepository,
+            ProductCategoryRepository categoryRepository,
+            TaskRepository taskRepository,
+            ReminderRepository reminderRepository) {
         this.jsonMapper = jsonMapper;
         this.roommateRepository = roommateRepository;
         this.categoryRepository = categoryRepository;
@@ -68,8 +73,14 @@ public class DataSeeder {
                 .map(c -> new ProductCategoryEntity(c.id(), c.name(), c.unit(), c.threshold()))
                 .toList());
         taskRepository.saveAll(read("tasks", SeedTask.class).stream()
-                .map(t -> new TaskEntity(t.id(), t.name(), t.description(), t.recurrence(), t.preferredDayOfWeek(),
-                        roommateRepository.getReferenceById(t.assigneeId()), t.done()))
+                .map(t -> new TaskEntity(
+                        t.id(),
+                        t.name(),
+                        t.description(),
+                        t.recurrence(),
+                        t.preferredDayOfWeek(),
+                        roommateRepository.getReferenceById(t.assigneeId()),
+                        t.done()))
                 .toList());
         reminderRepository.saveAll(read("reminders", SeedReminder.class).stream()
                 .map(r -> new ReminderEntity(r.id(), r.text()))

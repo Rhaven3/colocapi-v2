@@ -7,12 +7,23 @@ public record ProductCategory(
         @Schema(example = "1") int id,
         @Schema(example = "Papier toilette") String name,
         @Schema(example = "rouleaux") String unit,
-        @Schema(description = "Seuil en dessous duquel le stock est bas", example = "10") int threshold,
-        @Schema(description = "Somme des quantités des lots de la catégorie", example = "51") long stock,
-        @Schema(description = "`true` si `stock` < `threshold`") boolean lowStock) {
+
+        @Schema(description = "Seuil en dessous duquel le stock est bas", example = "10")
+        int threshold,
+
+        @Schema(description = "Somme des quantités des lots de la catégorie", example = "51")
+        long stock,
+
+        @Schema(description = "`true` si `stock` < `threshold`")
+        boolean lowStock) {
 
     public static ProductCategory of(ProductCategoryEntity category, long stock) {
-        return new ProductCategory(category.getId(), category.getName(), category.getUnit(),
-                category.getThreshold(), stock, category.isLowStock(stock));
+        return new ProductCategory(
+                category.getId(),
+                category.getName(),
+                category.getUnit(),
+                category.getThreshold(),
+                stock,
+                category.isLowStock(stock));
     }
 }

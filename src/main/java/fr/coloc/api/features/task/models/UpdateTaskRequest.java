@@ -17,6 +17,7 @@ import jakarta.validation.constraints.Min;
 public final class UpdateTaskRequest {
 
     private Boolean done;
+
     @Min(1)
     private Integer assigneeId;
 

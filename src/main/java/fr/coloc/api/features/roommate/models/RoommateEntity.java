@@ -11,12 +11,12 @@ public class RoommateEntity extends AssignedIdEntity<Integer> {
 
     @Id
     private Integer id;
+
     private String name;
     private String initial;
     private String color;
 
-    protected RoommateEntity() {
-    }
+    protected RoommateEntity() {}
 
     public RoommateEntity(int id, String name, String initial, String color) {
         this.id = id;

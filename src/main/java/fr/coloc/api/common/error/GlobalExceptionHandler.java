@@ -32,8 +32,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     /** Erreur de validation sur un champ ou un paramètre. */
-    public record FieldViolation(String field, String message) {
-    }
+    public record FieldViolation(String field, String message) {}
 
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
@@ -52,7 +51,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         List<FieldViolation> errors = ex.getParameterValidationResults().stream()
                 .flatMap(result -> result.getResolvableErrors().stream()
                         .map(MessageSourceResolvable::getDefaultMessage)
-                        .map(message -> new FieldViolation(result.getMethodParameter().getParameterName(), message)))
+                        .map(message ->
+                                new FieldViolation(result.getMethodParameter().getParameterName(), message)))
                 .toList();
         return ResponseEntity.badRequest().body(validationProblem(errors));
     }
@@ -62,8 +62,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleHttpMessageNotReadable(
             HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         if (ex.getMostSpecificCause() instanceof InvalidNullException nullException) {
-            String field = nullException.getPath().isEmpty() ? null : nullException.getPath().getLast().getPropertyName();
-            return ResponseEntity.badRequest().body(validationProblem(List.of(new FieldViolation(field, "ne doit pas être nul"))));
+            String field = nullException.getPath().isEmpty()
+                    ? null
+                    : nullException.getPath().getLast().getPropertyName();
+            return ResponseEntity.badRequest()
+                    .body(validationProblem(List.of(new FieldViolation(field, "ne doit pas être nul"))));
         }
         return super.handleHttpMessageNotReadable(ex, headers, status, request);
     }
@@ -75,7 +78,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     private static ProblemDetail validationProblem(List<FieldViolation> errors) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "La requête contient des valeurs invalides");
+        ProblemDetail problem =
+                ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "La requête contient des valeurs invalides");
         problem.setType(URI.create("urn:coloc:problem:validation"));
         problem.setTitle("Requête invalide");
         problem.setProperty("errors", errors);

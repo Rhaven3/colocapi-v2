@@ -38,14 +38,19 @@ class ApiIntegrationTest {
 
     @Autowired
     MockMvc mvc;
+
     @Autowired
     JsonMapper jsonMapper;
+
     @Autowired
     TaskService taskService;
+
     @Autowired
     JdbcTemplate jdbcTemplate;
+
     @Autowired
     DataSeeder dataSeeder;
+
     @Autowired
     Clock clock;
 
@@ -59,12 +64,14 @@ class ApiIntegrationTest {
     /** Achète un lot. Une courte pause garantit des dates d'achat distinctes (ordre « plus ancien d'abord »). */
     JsonNode buy(int categoryId, int quantity, int buyerId, int priceCents) throws Exception {
         Thread.sleep(5);
-        String body = mvc.perform(post("/api/products").contentType(MediaType.APPLICATION_JSON)
+        String body = mvc.perform(post("/api/products")
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"categoryId": %d, "quantity": %d, "buyerId": %d, "priceCents": %d}"""
-                                .formatted(categoryId, quantity, buyerId, priceCents)))
+                                {"categoryId": %d, "quantity": %d, "buyerId": %d, "priceCents": %d}""".formatted(categoryId, quantity, buyerId, priceCents)))
                 .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
         return jsonMapper.readTree(body);
     }
 
@@ -75,7 +82,9 @@ class ApiIntegrationTest {
 
     @Test
     void healthz() throws Exception {
-        mvc.perform(get("/healthz")).andExpect(status().isOk()).andExpect(content().string("ok"));
+        mvc.perform(get("/healthz"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("ok"));
     }
 
     @Nested
@@ -84,7 +93,9 @@ class ApiIntegrationTest {
         @Test
         void listAndDetail() throws Exception {
             mvc.perform(get("/api/roommates")).andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(3)));
-            mvc.perform(get("/api/roommates/2")).andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Nova"));
+            mvc.perform(get("/api/roommates/2"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.name").value("Nova"));
         }
 
         @Test
@@ -102,22 +113,26 @@ class ApiIntegrationTest {
 
         @Test
         void purchaseCreatesLotAndReceipt() throws Exception {
-            var response = mvc.perform(post("/api/products").contentType(MediaType.APPLICATION_JSON)
+            var response = mvc.perform(post("/api/products")
+                            .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"categoryId\":3,\"quantity\":6,\"buyerId\":2,\"priceCents\":499}"))
                     .andExpect(status().isCreated())
-                    .andReturn().getResponse();
+                    .andReturn()
+                    .getResponse();
             JsonNode product = jsonMapper.readTree(response.getContentAsString());
             String id = product.get("id").asString();
             assertThat(response.getHeader("Location")).endsWith("/api/products/" + id);
 
-            mvc.perform(get("/api/products/" + id)).andExpect(status().isOk())
+            mvc.perform(get("/api/products/" + id))
+                    .andExpect(status().isOk())
                     .andExpect(jsonPath("$.categoryId").value(3))
                     .andExpect(jsonPath("$.quantity").value(6))
                     .andExpect(jsonPath("$.buyerId").value(2))
                     .andExpect(jsonPath("$.purchasedAt").isString());
 
             String receiptId = product.get("receiptId").asString();
-            mvc.perform(get("/api/receipts/" + receiptId)).andExpect(status().isOk())
+            mvc.perform(get("/api/receipts/" + receiptId))
+                    .andExpect(status().isOk())
                     .andExpect(jsonPath("$.productId").value(id))
                     .andExpect(jsonPath("$.roommateId").value(2))
                     .andExpect(jsonPath("$.priceCents").value(499));
@@ -138,7 +153,9 @@ class ApiIntegrationTest {
 
         @Test
         void invalidBodyListsFieldErrors() throws Exception {
-            mvc.perform(post("/api/products").contentType(MediaType.APPLICATION_JSON).content("{\"categoryId\":3,\"quantity\":0}"))
+            mvc.perform(post("/api/products")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"categoryId\":3,\"quantity\":0}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.type").value("urn:coloc:problem:validation"))
                     .andExpect(jsonPath("$.errors", hasSize(3)))
@@ -149,11 +166,13 @@ class ApiIntegrationTest {
 
         @Test
         void unknownBuyerOrCategoryIs422() throws Exception {
-            mvc.perform(post("/api/products").contentType(MediaType.APPLICATION_JSON)
+            mvc.perform(post("/api/products")
+                            .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"categoryId\":3,\"quantity\":1,\"buyerId\":9,\"priceCents\":100}"))
                     .andExpect(status().isUnprocessableContent())
                     .andExpect(jsonPath("$.type").value("urn:coloc:problem:unknown-reference"));
-            mvc.perform(post("/api/products").contentType(MediaType.APPLICATION_JSON)
+            mvc.perform(post("/api/products")
+                            .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"categoryId\":99,\"quantity\":1,\"buyerId\":1,\"priceCents\":100}"))
                     .andExpect(status().isUnprocessableContent());
             mvc.perform(get("/api/products")).andExpect(jsonPath("$", hasSize(0)));
@@ -173,7 +192,8 @@ class ApiIntegrationTest {
             String oldest = buy(1, 2, 1, 100).get("id").asString();
             String newest = buy(1, 50, 2, 2000).get("id").asString();
 
-            mvc.perform(post("/api/product-categories/1/consumptions").contentType(MediaType.APPLICATION_JSON)
+            mvc.perform(post("/api/product-categories/1/consumptions")
+                            .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"quantity\":5}"))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.categoryId").value(1))
@@ -182,27 +202,31 @@ class ApiIntegrationTest {
                     .andExpect(jsonPath("$.lowStock").value(false));
 
             mvc.perform(get("/api/products/" + oldest)).andExpect(status().isNotFound());
-            mvc.perform(get("/api/products/" + newest)).andExpect(jsonPath("$.quantity").value(47));
+            mvc.perform(get("/api/products/" + newest))
+                    .andExpect(jsonPath("$.quantity").value(47));
         }
 
         @Test
         void insufficientStockIsRejectedWithoutChanges() throws Exception {
             buy(1, 51, 1, 1000);
 
-            mvc.perform(post("/api/product-categories/1/consumptions").contentType(MediaType.APPLICATION_JSON)
+            mvc.perform(post("/api/product-categories/1/consumptions")
+                            .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"quantity\":60}"))
                     .andExpect(status().isUnprocessableContent())
                     .andExpect(jsonPath("$.type").value("urn:coloc:problem:insufficient-stock"))
                     .andExpect(jsonPath("$.requested").value(60))
                     .andExpect(jsonPath("$.available").value(51));
 
-            mvc.perform(get("/api/product-categories/1")).andExpect(jsonPath("$.stock").value(51));
+            mvc.perform(get("/api/product-categories/1"))
+                    .andExpect(jsonPath("$.stock").value(51));
         }
 
         @Test
         void lowStockFlag() throws Exception {
             buy(1, 12, 1, 1000); // seuil = 10
-            mvc.perform(post("/api/product-categories/1/consumptions").contentType(MediaType.APPLICATION_JSON)
+            mvc.perform(post("/api/product-categories/1/consumptions")
+                            .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"quantity\":3}"))
                     .andExpect(jsonPath("$.stock").value(9))
                     .andExpect(jsonPath("$.lowStock").value(true));
@@ -210,10 +234,14 @@ class ApiIntegrationTest {
 
         @Test
         void unknownCategoryIs404AndInvalidQuantityIs400() throws Exception {
-            mvc.perform(post("/api/product-categories/99/consumptions").contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"quantity\":1}")).andExpect(status().isNotFound());
-            mvc.perform(post("/api/product-categories/1/consumptions").contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"quantity\":0}")).andExpect(status().isBadRequest());
+            mvc.perform(post("/api/product-categories/99/consumptions")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"quantity\":1}"))
+                    .andExpect(status().isNotFound());
+            mvc.perform(post("/api/product-categories/1/consumptions")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"quantity\":0}"))
+                    .andExpect(status().isBadRequest());
         }
     }
 
@@ -233,11 +261,9 @@ class ApiIntegrationTest {
                     .andExpect(jsonPath("$.page.totalElements").value(3))
                     .andExpect(jsonPath("$.page.totalPages").value(2));
 
-            mvc.perform(get("/api/receipts").param("roommateId", "1"))
-                    .andExpect(jsonPath("$.content", hasSize(2)));
+            mvc.perform(get("/api/receipts").param("roommateId", "1")).andExpect(jsonPath("$.content", hasSize(2)));
 
-            mvc.perform(get("/api/receipts").param("to", "2000-01-01"))
-                    .andExpect(jsonPath("$.content", hasSize(0)));
+            mvc.perform(get("/api/receipts").param("to", "2000-01-01")).andExpect(jsonPath("$.content", hasSize(0)));
         }
 
         @Test
@@ -249,7 +275,9 @@ class ApiIntegrationTest {
 
         @Test
         void receiptsAreReadOnly() throws Exception {
-            mvc.perform(post("/api/receipts").contentType(MediaType.APPLICATION_JSON).content("{}"))
+            mvc.perform(post("/api/receipts")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{}"))
                     .andExpect(status().isMethodNotAllowed());
         }
     }
@@ -259,7 +287,8 @@ class ApiIntegrationTest {
 
         @Test
         void listUsesNewFormat() throws Exception {
-            mvc.perform(get("/api/tasks/1")).andExpect(status().isOk())
+            mvc.perform(get("/api/tasks/1"))
+                    .andExpect(status().isOk())
                     .andExpect(jsonPath("$.recurrence").value("BIWEEKLY"))
                     .andExpect(jsonPath("$.preferredDayOfWeek").value(3))
                     .andExpect(jsonPath("$.assigneeId").value(1))
@@ -269,7 +298,9 @@ class ApiIntegrationTest {
         @Test
         void patchIsIdempotent() throws Exception {
             for (int i = 0; i < 2; i++) {
-                mvc.perform(patch("/api/tasks/10").contentType("application/merge-patch+json").content("{\"done\":true}"))
+                mvc.perform(patch("/api/tasks/10")
+                                .contentType("application/merge-patch+json")
+                                .content("{\"done\":true}"))
                         .andExpect(status().isOk())
                         .andExpect(jsonPath("$.done").value(true))
                         .andExpect(jsonPath("$.assigneeId").value(2));
@@ -278,10 +309,14 @@ class ApiIntegrationTest {
 
         @Test
         void patchReassignsButCannotUnassign() throws Exception {
-            mvc.perform(patch("/api/tasks/10").contentType(MediaType.APPLICATION_JSON).content("{\"assigneeId\":3}"))
+            mvc.perform(patch("/api/tasks/10")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"assigneeId\":3}"))
                     .andExpect(jsonPath("$.assigneeId").value(3))
                     .andExpect(jsonPath("$.done").value(false));
-            mvc.perform(patch("/api/tasks/10").contentType(MediaType.APPLICATION_JSON).content("{\"assigneeId\":null}"))
+            mvc.perform(patch("/api/tasks/10")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"assigneeId\":null}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.type").value("urn:coloc:problem:validation"))
                     .andExpect(jsonPath("$.errors[0].field").value("assigneeId"));
@@ -290,17 +325,25 @@ class ApiIntegrationTest {
 
         @Test
         void patchErrors() throws Exception {
-            mvc.perform(patch("/api/tasks/999").contentType(MediaType.APPLICATION_JSON).content("{\"done\":true}"))
+            mvc.perform(patch("/api/tasks/999")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"done\":true}"))
                     .andExpect(status().isNotFound());
-            mvc.perform(patch("/api/tasks/10").contentType(MediaType.APPLICATION_JSON).content("{\"assigneeId\":9}"))
+            mvc.perform(patch("/api/tasks/10")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"assigneeId\":9}"))
                     .andExpect(status().isUnprocessableContent());
-            mvc.perform(patch("/api/tasks/10").contentType(MediaType.APPLICATION_JSON).content("{\"assigneeId\":0}"))
+            mvc.perform(patch("/api/tasks/10")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"assigneeId\":0}"))
                     .andExpect(status().isBadRequest());
         }
 
         @Test
         void rotationPassesDoneTaskToNextRoommate() throws Exception {
-            mvc.perform(patch("/api/tasks/7").contentType(MediaType.APPLICATION_JSON).content("{\"done\":true}"));
+            mvc.perform(patch("/api/tasks/7")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"done\":true}"));
 
             // faite, assignée à 3 -> retour au n°1
             mvc.perform(post("/api/tasks/7/rotation"))
@@ -328,7 +371,9 @@ class ApiIntegrationTest {
         /** Une seconde rotation sans que la tâche soit refaite est refusée : pas de double passage au suivant. */
         @Test
         void rotationTwiceInARowIsRefused() throws Exception {
-            mvc.perform(patch("/api/tasks/10").contentType(MediaType.APPLICATION_JSON).content("{\"done\":true}"));
+            mvc.perform(patch("/api/tasks/10")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"done\":true}"));
 
             mvc.perform(post("/api/tasks/10/rotation")).andExpect(status().isOk());
             mvc.perform(post("/api/tasks/10/rotation")).andExpect(status().isUnprocessableContent());
@@ -343,7 +388,9 @@ class ApiIntegrationTest {
 
         @Test
         void scheduledResetOnlyAffectsDoneTasks() throws Exception {
-            mvc.perform(patch("/api/tasks/3").contentType(MediaType.APPLICATION_JSON).content("{\"done\":true}"));
+            mvc.perform(patch("/api/tasks/3")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"done\":true}"));
 
             taskService.resetTasks(Recurrence.WEEKLY);
 
@@ -368,14 +415,18 @@ class ApiIntegrationTest {
         String spec = mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.title").value("Coloc API"))
-                .andExpect(jsonPath("$.paths['/api/product-categories/{categoryId}/consumptions'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/product-categories/{categoryId}/consumptions'].post")
+                        .exists())
                 .andExpect(jsonPath("$.paths['/api/tasks/{taskId}'].patch").exists())
                 .andExpect(jsonPath("$.paths['/healthz']").doesNotExist())
-                .andReturn().getResponse().getContentAsString();
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
 
         Path target = Path.of("target", "openapi.json");
         Files.createDirectories(target.getParent());
-        Files.writeString(target, jsonMapper.writerWithDefaultPrettyPrinter().writeValueAsString(jsonMapper.readTree(spec)));
+        Files.writeString(
+                target, jsonMapper.writerWithDefaultPrettyPrinter().writeValueAsString(jsonMapper.readTree(spec)));
 
         mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
     }

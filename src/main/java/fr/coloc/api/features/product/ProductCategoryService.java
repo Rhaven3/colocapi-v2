@@ -28,7 +28,8 @@ public class ProductCategoryService {
 
     public List<ProductCategory> findAll() {
         Map<Integer, Long> stockByCategory = productRepository.stockByCategory().stream()
-                .collect(Collectors.toMap(ProductRepository.CategoryStock::getCategoryId, ProductRepository.CategoryStock::getStock));
+                .collect(Collectors.toMap(
+                        ProductRepository.CategoryStock::getCategoryId, ProductRepository.CategoryStock::getStock));
         return categoryRepository.findAll(Sort.by("id")).stream()
                 .map(c -> ProductCategory.of(c, stockByCategory.getOrDefault(c.getId(), 0L)))
                 .toList();
@@ -82,7 +83,8 @@ public class ProductCategoryService {
     }
 
     private ProductCategoryEntity getCategory(int id) {
-        return categoryRepository.findById(id)
+        return categoryRepository
+                .findById(id)
                 .orElseThrow(() -> new NotFoundException("Catégorie n°" + id + " introuvable"));
     }
 }

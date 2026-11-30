@@ -43,9 +43,7 @@ public class ProductCategoryController {
         return service.findById(categoryId);
     }
 
-    @Operation(
-            summary = "Déclare une consommation de stock",
-            description = """
+    @Operation(summary = "Déclare une consommation de stock", description = """
                     Retire `quantity` unités du stock de la catégorie en vidant les lots du plus ancien au plus récent. \
                     Les lots épuisés sont supprimés. Si `quantity` dépasse le stock disponible, la requête est refusée \
                     (`422`, avec `requested` et `available`) et rien n'est modifié.""")

@@ -48,11 +48,12 @@ public class OpenApiConfig {
 
     @Bean
     OpenAPI colocOpenApi(@Value("${coloc.api-version:dev}") String version) {
-        return new OpenAPI().info(new Info()
-                .title("Coloc API")
-                .version(version)
-                .description(DESCRIPTION)
-                .license(new License().name("MIT").identifier("MIT")));
+        return new OpenAPI()
+                .info(new Info()
+                        .title("Coloc API")
+                        .version(version)
+                        .description(DESCRIPTION)
+                        .license(new License().name("MIT").identifier("MIT")));
     }
 
     /**
@@ -67,15 +68,19 @@ public class OpenApiConfig {
     OpenApiCustomizer colocConventions() {
         return openApi -> {
             openApi.getComponents().addSchemas(PROBLEM_SCHEMA, problemSchema());
-            Content problemContent = new Content().addMediaType(PROBLEM_JSON,
-                    new MediaType().schema(new Schema<>().$ref("#/components/schemas/" + PROBLEM_SCHEMA)));
+            Content problemContent = new Content()
+                    .addMediaType(
+                            PROBLEM_JSON,
+                            new MediaType().schema(new Schema<>().$ref("#/components/schemas/" + PROBLEM_SCHEMA)));
 
-            openApi.getPaths().values().forEach(path -> path.readOperations().forEach(operation ->
-                    operation.getResponses().forEach((code, response) -> {
-                        if (code.startsWith("4") || code.startsWith("5")) {
-                            response.setContent(problemContent);
-                        }
-                    })));
+            openApi.getPaths()
+                    .values()
+                    .forEach(path -> path.readOperations()
+                            .forEach(operation -> operation.getResponses().forEach((code, response) -> {
+                                if (code.startsWith("4") || code.startsWith("5")) {
+                                    response.setContent(problemContent);
+                                }
+                            })));
 
             openApi.getComponents().getSchemas().forEach((name, schema) -> {
                 boolean requestSchema = name.startsWith("Create") || name.startsWith("Update");
@@ -99,14 +104,22 @@ public class OpenApiConfig {
                 .addProperty("status", new IntegerSchema().example(404))
                 .addProperty("detail", new StringSchema().example("Tâche n°999 introuvable"))
                 .addProperty("instance", new StringSchema().format("uri-reference"))
-                .addProperty("errors", new ArraySchema().items(fieldError)
-                        .description("Erreurs de validation (uniquement pour `urn:coloc:problem:validation`)"))
-                .addProperty("requested", new IntegerSchema()
-                        .description("Quantité demandée (uniquement pour `urn:coloc:problem:insufficient-stock`)"))
-                .addProperty("available", new IntegerSchema()
-                        .description("Stock disponible (uniquement pour `urn:coloc:problem:insufficient-stock`)"))
+                .addProperty(
+                        "errors",
+                        new ArraySchema()
+                                .items(fieldError)
+                                .description("Erreurs de validation (uniquement pour `urn:coloc:problem:validation`)"))
+                .addProperty(
+                        "requested",
+                        new IntegerSchema()
+                                .description(
+                                        "Quantité demandée (uniquement pour `urn:coloc:problem:insufficient-stock`)"))
+                .addProperty(
+                        "available",
+                        new IntegerSchema()
+                                .description(
+                                        "Stock disponible (uniquement pour `urn:coloc:problem:insufficient-stock`)"))
                 .required(List.of("type", "title", "status"));
         return problem;
     }
-
 }

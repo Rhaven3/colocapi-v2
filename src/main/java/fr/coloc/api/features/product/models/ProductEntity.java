@@ -19,21 +19,29 @@ public class ProductEntity extends AssignedIdEntity<UUID> {
 
     @Id
     private UUID id;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "category_id")
     private ProductCategoryEntity category;
+
     private int quantity;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "buyer_id")
     private RoommateEntity buyer;
+
     private Instant purchasedAt;
     private UUID receiptId;
 
-    protected ProductEntity() {
-    }
+    protected ProductEntity() {}
 
-    public ProductEntity(UUID id, ProductCategoryEntity category, int quantity, RoommateEntity buyer,
-                         Instant purchasedAt, UUID receiptId) {
+    public ProductEntity(
+            UUID id,
+            ProductCategoryEntity category,
+            int quantity,
+            RoommateEntity buyer,
+            Instant purchasedAt,
+            UUID receiptId) {
         this.id = id;
         this.category = category;
         this.quantity = quantity;

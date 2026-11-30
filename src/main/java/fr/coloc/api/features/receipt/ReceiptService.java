@@ -54,11 +54,15 @@ public class ReceiptService {
             }
             return cb.and(predicates.toArray(Predicate[]::new));
         };
-        return PageResponse.of(repository.findAll(filters, PageRequest.of(page, size, NEWEST_FIRST)).map(Receipt::from));
+        return PageResponse.of(repository
+                .findAll(filters, PageRequest.of(page, size, NEWEST_FIRST))
+                .map(Receipt::from));
     }
 
     public Receipt findById(UUID id) {
-        return repository.findById(id).map(Receipt::from)
+        return repository
+                .findById(id)
+                .map(Receipt::from)
                 .orElseThrow(() -> new NotFoundException("Ticket " + id + " introuvable"));
     }
 
