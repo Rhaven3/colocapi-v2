@@ -76,12 +76,13 @@ src/main/resources
 |-------------|----------------------------------------------|
 | `DAILY`     | tous les jours à 6h                          |
 | `WEEKLY`    | le lundi à 7h                                |
-| `BIWEEKLY`  | le lundi à 7h, semaines ISO paires           |
+| `BIWEEKLY`  | un lundi sur deux à 7h (à partir du 5 janvier 2026) |
 | `MONTHLY`   | le 1er du mois à 1h                          |
 | `QUARTERLY` | le 1er janvier, avril, juillet, octobre à 1h |
 
 Une tâche faite est remise à « non faite » et assignée au colocataire suivant (1 → 2 → 3 → 1).
-Le fuseau horaire est celui de la JVM (variable `TZ` dans le conteneur, UTC par défaut).
+Les heures sont celles du fuseau de la coloc (`COLOC_TIME_ZONE`, `Europe/Paris` par défaut), quel que soit
+le fuseau de la JVM ou du conteneur. Ce fuseau définit aussi les jours des filtres `from`/`to` des tickets.
 
 ## Configuration
 
@@ -90,6 +91,7 @@ Le fuseau horaire est celui de la JVM (variable `TZ` dans le conteneur, UTC par 
 | `DATABASE_URL`            | `jdbc:postgresql://localhost:5432/coloc`  | URL JDBC de PostgreSQL                       |
 | `DATABASE_USERNAME`       | `coloc`                                   | utilisateur PostgreSQL                       |
 | `DATABASE_PASSWORD`       | `coloc`                                   | mot de passe PostgreSQL                      |
+| `COLOC_TIME_ZONE`         | `Europe/Paris`                            | fuseau des tâches planifiées et des filtres par date |
 | `COLOC_LEGACY_IMPORT_DIR` | `/app/data` dans l'image Docker           | JSON de l'ancien backend à importer          |
 | `PORT`                    | `3000`                                    | port HTTP                                    |
 | `HOST`                    | `0.0.0.0`                                 | adresse d'écoute                             |

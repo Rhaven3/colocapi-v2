@@ -11,6 +11,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.ZoneId;
 
 import fr.coloc.api.bootstrap.DataSeeder;
 import fr.coloc.api.task.Task;
@@ -43,6 +45,8 @@ class ApiIntegrationTest {
     JdbcTemplate jdbcTemplate;
     @Autowired
     DataSeeder dataSeeder;
+    @Autowired
+    Clock clock;
 
     /** Chaque test repart d'une base contenant uniquement les données de départ (aucun produit, aucun ticket). */
     @BeforeEach
@@ -61,6 +65,11 @@ class ApiIntegrationTest {
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return jsonMapper.readTree(body);
+    }
+
+    @Test
+    void clockUsesTheColocTimeZoneRatherThanTheJvmOne() {
+        assertThat(clock.getZone()).isEqualTo(ZoneId.of("Europe/Paris"));
     }
 
     @Test

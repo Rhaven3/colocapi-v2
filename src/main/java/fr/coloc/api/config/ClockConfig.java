@@ -6,14 +6,14 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Horloge injectable (fuseau de la JVM, piloté par la variable d'environnement {@code TZ}),
+ * Horloge injectable dans le fuseau de la coloc ({@code coloc.time-zone}), indépendant du fuseau de la JVM,
  * remplaçable dans les tests.
  */
 @Configuration(proxyBeanMethods = false)
 public class ClockConfig {
 
     @Bean
-    Clock clock() {
-        return Clock.systemDefaultZone();
+    Clock clock(ColocProperties properties) {
+        return Clock.system(properties.timeZone());
     }
 }
