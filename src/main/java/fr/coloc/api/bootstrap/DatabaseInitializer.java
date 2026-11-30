@@ -14,7 +14,10 @@ import org.springframework.stereotype.Component;
  * (le schéma a déjà été créé par Flyway) :
  * <ul>
  *     <li>si {@code coloc.legacy-import-dir} contient des données de l'ancien backend, elles sont importées ;</li>
- *     <li>sinon, la base reçoit les données de départ.</li>
+ *     <li>sinon, si {@code coloc.seed-empty-database} est activé (profil {@code dev}), la base reçoit les données
+ *     de départ ;</li>
+ *     <li>sinon, la base reste vide et un avertissement est journalisé. En production, une base vide signale un
+ *     problème (volume perdu, mauvaise URL…) qu'il ne faut pas masquer avec des données de départ.</li>
  * </ul>
  * Une base déjà remplie n'est jamais modifiée.
  */
@@ -27,6 +30,7 @@ public class DatabaseInitializer {
     private final LegacyJsonImporter legacyJsonImporter;
     private final DataSeeder dataSeeder;
     private final Path legacyImportDir;
+    private final boolean seedEmptyDatabase;
 
     public DatabaseInitializer(RoommateRepository roommateRepository, LegacyJsonImporter legacyJsonImporter,
                                DataSeeder dataSeeder, ColocProperties properties) {
@@ -34,6 +38,7 @@ public class DatabaseInitializer {
         this.legacyJsonImporter = legacyJsonImporter;
         this.dataSeeder = dataSeeder;
         this.legacyImportDir = properties.legacyImportDir();
+        this.seedEmptyDatabase = properties.seedEmptyDatabase();
     }
 
     @PostConstruct
@@ -44,8 +49,11 @@ public class DatabaseInitializer {
         }
         if (legacyJsonImporter.hasLegacyData(legacyImportDir)) {
             legacyJsonImporter.importFrom(legacyImportDir);
-        } else {
+        } else if (seedEmptyDatabase) {
             dataSeeder.seed();
+        } else {
+            log.warn("Base vide : aucune donnée de l'ancien backend à importer et données de départ désactivées "
+                    + "(coloc.seed-empty-database=false). Vérifiez la connexion à la base si elle devait contenir des données.");
         }
     }
 }

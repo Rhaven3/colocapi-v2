@@ -71,7 +71,10 @@ src/main/resources
 - Au démarrage, si la base est **vide** :
   - si `COLOC_LEGACY_IMPORT_DIR` contient les fichiers JSON de l'ancien backend Node.js, ils sont importés
     (en une seule transaction : tout ou rien). Les fichiers sont seulement lus, ils restent intacts ;
-  - sinon, la base reçoit les données de départ (`src/main/resources/seed/`).
+  - sinon, en développement uniquement (`COLOC_SEED_EMPTY_DATABASE=true`, activé par le profil `dev`), la base
+    reçoit les données de départ (`src/main/resources/seed/`) ;
+  - sinon (production), la base reste vide et un avertissement est journalisé : une base vide en production
+    signale un problème (volume perdu, mauvaise `DATABASE_URL`…) qu'il ne faut pas masquer.
 - Une base déjà remplie n'est jamais modifiée au démarrage.
 
 ### Tâches planifiées
@@ -97,6 +100,7 @@ le fuseau de la JVM ou du conteneur. Ce fuseau définit aussi les jours des filt
 | `DATABASE_PASSWORD`       | `coloc`                                   | mot de passe PostgreSQL                      |
 | `COLOC_TIME_ZONE`         | `Europe/Paris`                            | fuseau des tâches planifiées et des filtres par date |
 | `COLOC_LEGACY_IMPORT_DIR` | `/app/data` dans l'image Docker           | JSON de l'ancien backend à importer          |
+| `COLOC_SEED_EMPTY_DATABASE` | `false` (`true` avec le profil `dev`)   | données de départ dans une base vide         |
 | `PORT`                    | `3000`                                    | port HTTP                                    |
 | `HOST`                    | `0.0.0.0`                                 | adresse d'écoute                             |
 | `API_DOCS_ENABLED`        | `true`                                    | active Swagger UI et `/v3/api-docs`          |
@@ -111,7 +115,8 @@ Prérequis : JDK 25 (Maven est fourni par le wrapper) et Docker.
 ```
 
 `spring-boot:run` démarre et configure automatiquement la base de `compose.yaml` (port 5432,
-utilisateur/mot de passe `coloc`). Les tests utilisent un PostgreSQL éphémère lancé par Testcontainers.
+utilisateur/mot de passe `coloc`) et active le profil `dev` (`application-dev.properties`), qui remplit une base
+vide avec les données de départ. Depuis un IDE, lancer `ColocapiApplication` avec le profil `dev`. Les tests utilisent un PostgreSQL éphémère lancé par Testcontainers.
 
 Sans JDK installé, on peut builder dans Docker (le socket Docker est nécessaire pour Testcontainers) :
 

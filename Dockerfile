@@ -15,7 +15,8 @@ RUN --mount=type=cache,target=/root/.m2 sh ./mvnw -B -q package -DskipTests \
 FROM eclipse-temurin:25-jre-alpine AS runtime
 
 # COLOC_LEGACY_IMPORT_DIR : si l'ancien volume de données JSON est monté sur /app/data, il est importé
-# dans PostgreSQL au premier démarrage (base vide). Sans volume monté, la base reçoit les données de départ.
+# dans PostgreSQL au premier démarrage (base vide). Sans volume monté, la base reste vide
+# (COLOC_SEED_EMPTY_DATABASE=true pour y mettre les données de départ).
 ENV HOST=0.0.0.0 \
     PORT=3000 \
     COLOC_LEGACY_IMPORT_DIR=/app/data \

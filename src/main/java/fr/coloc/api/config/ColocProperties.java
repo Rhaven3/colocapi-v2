@@ -13,7 +13,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *                        (variable d'environnement {@code COLOC_LEGACY_IMPORT_DIR})
  * @param timeZone        fuseau horaire de la coloc : heures des tâches planifiées et jours des filtres par date
  *                        (variable d'environnement {@code COLOC_TIME_ZONE}, {@code Europe/Paris} par défaut)
+ * @param seedEmptyDatabase remplit une base vide avec les données de départ ({@code classpath:seed/}) ; activé
+ *                        uniquement en développement (profil {@code dev}), désactivé par défaut
+ *                        (variable d'environnement {@code COLOC_SEED_EMPTY_DATABASE})
  */
 @ConfigurationProperties(prefix = "coloc")
-public record ColocProperties(Path legacyImportDir, ZoneId timeZone) {
+public record ColocProperties(Path legacyImportDir, ZoneId timeZone, boolean seedEmptyDatabase) {
 }
