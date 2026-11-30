@@ -115,7 +115,12 @@ Prérequis : JDK 25 (Maven est fourni par le wrapper) et Docker.
 ```bash
 ./mvnw spring-boot:run   # démarre PostgreSQL (compose.yaml) puis l'API sur http://localhost:3000
 ./mvnw verify            # compile + tests (PostgreSQL via Testcontainers) + export de target/openapi.json
+./mvnw spotless:apply    # formate le code (vérifié par verify et la CI)
 ```
+
+La compilation vérifie aussi la nullité avec NullAway (packages `@NullMarked`, `@Nullable` sur ce qui peut être
+`null`) : voir [docs/CONVENTIONS.md](docs/CONVENTIONS.md). Elle utilise les options JVM de `.mvn/jvm.config`,
+prises en compte automatiquement par `./mvnw`.
 
 ### Intégration continue
 

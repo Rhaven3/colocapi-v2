@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import org.jspecify.annotations.Nullable;
 
 /** Tâche ménagère récurrente ; toujours assignée à un colocataire. */
 @Entity
@@ -25,7 +26,7 @@ public class TaskEntity extends AssignedIdEntity<Integer> {
     @Enumerated(EnumType.STRING)
     private Recurrence recurrence;
 
-    private Integer preferredDayOfWeek;
+    private @Nullable Integer preferredDayOfWeek;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "assignee_id")
@@ -40,7 +41,7 @@ public class TaskEntity extends AssignedIdEntity<Integer> {
             String name,
             String description,
             Recurrence recurrence,
-            Integer preferredDayOfWeek,
+            @Nullable Integer preferredDayOfWeek,
             RoommateEntity assignee,
             boolean done) {
         this.id = id;
@@ -77,7 +78,7 @@ public class TaskEntity extends AssignedIdEntity<Integer> {
         return recurrence;
     }
 
-    public Integer getPreferredDayOfWeek() {
+    public @Nullable Integer getPreferredDayOfWeek() {
         return preferredDayOfWeek;
     }
 

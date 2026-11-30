@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import org.jspecify.annotations.Nullable;
 
 /** Lot de produit en stock, issu d'un achat. */
 public record Product(
@@ -20,6 +21,7 @@ public record Product(
                 description = "Ticket de l'achat ; `null` pour d'anciens lots importés sans ticket",
                 types = {"string", "null"},
                 format = "uuid")
+        @Nullable
         UUID receiptId) {
 
     public static Product from(ProductEntity entity) {

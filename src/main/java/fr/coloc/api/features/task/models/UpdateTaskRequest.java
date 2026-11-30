@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Min;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Corps de {@code PATCH /api/tasks/{id}} (JSON Merge Patch, RFC 7396) : seuls les champs présents sont appliqués.
@@ -16,13 +17,13 @@ import jakarta.validation.constraints.Min;
 @Schema(name = "UpdateTask", description = "Seuls les champs envoyés sont modifiés")
 public final class UpdateTaskRequest {
 
-    private Boolean done;
+    private @Nullable Boolean done;
 
     @Min(1)
-    private Integer assigneeId;
+    private @Nullable Integer assigneeId;
 
     @Schema(description = "Nouvel état de la tâche", example = "true")
-    public Boolean getDone() {
+    public @Nullable Boolean getDone() {
         return done;
     }
 
@@ -32,7 +33,7 @@ public final class UpdateTaskRequest {
     }
 
     @Schema(description = "Nouveau colocataire assigné (une tâche est toujours assignée)", example = "3")
-    public Integer getAssigneeId() {
+    public @Nullable Integer getAssigneeId() {
         return assigneeId;
     }
 

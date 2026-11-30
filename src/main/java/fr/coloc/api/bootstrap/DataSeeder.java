@@ -14,6 +14,7 @@ import fr.coloc.api.features.roommate.models.RoommateEntity;
 import fr.coloc.api.features.task.TaskRepository;
 import fr.coloc.api.features.task.models.Recurrence;
 import fr.coloc.api.features.task.models.TaskEntity;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
@@ -39,7 +40,7 @@ public class DataSeeder {
             String name,
             String description,
             Recurrence recurrence,
-            Integer preferredDayOfWeek,
+            @Nullable Integer preferredDayOfWeek,
             int assigneeId,
             boolean done) {}
 

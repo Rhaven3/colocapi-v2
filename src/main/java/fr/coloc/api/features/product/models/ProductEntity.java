@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import org.jspecify.annotations.Nullable;
 
 /** Lot de produit en stock. Un lot épuisé est supprimé. */
 @Entity
@@ -31,7 +32,7 @@ public class ProductEntity extends AssignedIdEntity<UUID> {
     private RoommateEntity buyer;
 
     private Instant purchasedAt;
-    private UUID receiptId;
+    private @Nullable UUID receiptId;
 
     protected ProductEntity() {}
 
@@ -41,7 +42,7 @@ public class ProductEntity extends AssignedIdEntity<UUID> {
             int quantity,
             RoommateEntity buyer,
             Instant purchasedAt,
-            UUID receiptId) {
+            @Nullable UUID receiptId) {
         this.id = id;
         this.category = category;
         this.quantity = quantity;
@@ -86,7 +87,7 @@ public class ProductEntity extends AssignedIdEntity<UUID> {
         return purchasedAt;
     }
 
-    public UUID getReceiptId() {
+    public @Nullable UUID getReceiptId() {
         return receiptId;
     }
 }

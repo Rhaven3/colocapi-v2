@@ -1,6 +1,7 @@
 package fr.coloc.api.features.task.models;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import org.jspecify.annotations.Nullable;
 
 /** Tâche ménagère récurrente. */
 public record Task(
@@ -18,6 +19,7 @@ public record Task(
                 minimum = "1",
                 maximum = "7",
                 example = "2")
+        @Nullable
         Integer preferredDayOfWeek,
 
         @Schema(description = "Colocataire assigné (une tâche est toujours assignée)", example = "1")

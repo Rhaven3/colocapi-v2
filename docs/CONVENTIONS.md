@@ -121,11 +121,29 @@ TypeScript généré pour le frontend. Ce qui ne sort pas des services porte un 
 
 ## Style de code
 
-- Indentation de 4 espaces, pas de tabulations.
-- Imports explicites (pas de `*`), en deux groupes séparés par une ligne vide : `java.*`, puis tous les
-  autres par ordre alphabétique.
+Le formatage est **automatique** : Spotless applique palantir-java-format (4 espaces, lignes de 120 caractères)
+et l'ordre des imports. `./mvnw verify`, et donc la CI, échoue si un fichier n'est pas formaté.
+
+```bash
+./mvnw spotless:apply   # formate tout le code
+```
+
+- Imports explicites (pas de `*`, les imports inutilisés sont supprimés), en trois groupes séparés par une
+  ligne vide : imports statiques, `java.*` / `javax.*`, puis tous les autres par ordre alphabétique.
 - Injection par constructeur, champs `private final` ; pas de `@Autowired` dans le code principal, pas de Lombok.
 - `@Configuration(proxyBeanMethods = false)` pour les classes de configuration.
+
+## Nullité
+
+- Chaque package contient un `package-info.java` annoté `@NullMarked` (JSpecify) : tout type est **non nul**
+  par défaut. Un nouveau package doit avoir le sien.
+- Ce qui peut être `null` est annoté `@Nullable` (`org.jspecify.annotations`), à la place du type :
+  `private @Nullable UUID receiptId;`, `public @Nullable Integer getPreferredDayOfWeek()`.
+- NullAway (via Error Prone) vérifie ces annotations **à la compilation** : passer, retourner ou déréférencer
+  une valeur `@Nullable` sans l'avoir testée est une erreur de compilation.
+- Une valeur `@Nullable` lue deux fois (getter, champ) se teste via une variable locale :
+  `Integer id = request.getAssigneeId(); if (id != null) { … }`.
+- Un champ facultatif de l'API est `@Nullable` dans l'entité, le DTO et le record de réponse.
 
 ## Tests
 
@@ -143,4 +161,3 @@ TypeScript généré pour le frontend. Ce qui ne sort pas des services porte un 
 |---|---|---|
 | `ProductCategory.of(entity, stock)` | `from(…)` | prend un second argument (le stock calculé) |
 | `PageResponse<T>` | nom sans suffixe | devient le schéma `PageResponseReceipt` ; le renommer change le contrat du frontend |
-| `ColocapiApplication` indenté avec des tabulations | 4 espaces | fichier généré par Spring Initializr |

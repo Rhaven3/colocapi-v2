@@ -19,6 +19,8 @@
 		<springdoc.version>3.2.1</springdoc.version>
 		<spotless.version>3.12.0</spotless.version>
 		<palantir-java-format.version>2.103.0</palantir-java-format.version>
+		<error-prone.version>2.53.0</error-prone.version>
+		<nullaway.version>0.14.4</nullaway.version>
 	</properties>
 
 	<dependencies>
@@ -33,6 +35,11 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-actuator</artifactId>
+		</dependency>
+		<!-- Annotations de nullité (@NullMarked, @Nullable), vérifiées à la compilation par NullAway -->
+		<dependency>
+			<groupId>org.jspecify</groupId>
+			<artifactId>jspecify</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>org.springdoc</groupId>
@@ -92,6 +99,31 @@
 	<build>
 		<finalName>colocapi</finalName>
 		<plugins>
+			<!-- Error Prone + NullAway : la compilation échoue sur un risque de NullPointerException dans les packages
+			     @NullMarked (voir docs/CONVENTIONS.md). Nécessite les options de .mvn/jvm.config. -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-compiler-plugin</artifactId>
+				<configuration>
+					<compilerArgs combine.children="append">
+						<arg>-XDcompilePolicy=simple</arg>
+						<arg>--should-stop=ifError=FLOW</arg>
+						<arg>-Xplugin:ErrorProne -XepDisableWarningsInGeneratedCode -Xep:NullAway:ERROR -XepOpt:NullAway:OnlyNullMarked=true -XepOpt:NullAway:JSpecifyMode=true</arg>
+					</compilerArgs>
+					<annotationProcessorPaths combine.children="append">
+						<path>
+							<groupId>com.google.errorprone</groupId>
+							<artifactId>error_prone_core</artifactId>
+							<version>${error-prone.version}</version>
+						</path>
+						<path>
+							<groupId>com.uber.nullaway</groupId>
+							<artifactId>nullaway</artifactId>
+							<version>${nullaway.version}</version>
+						</path>
+					</annotationProcessorPaths>
+				</configuration>
+			</plugin>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
