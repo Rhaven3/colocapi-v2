@@ -145,6 +145,57 @@ et l'ordre des imports. `./mvnw verify`, et donc la CI, échoue si un fichier n'
   `Integer id = request.getAssigneeId(); if (id != null) { … }`.
 - Un champ facultatif de l'API est `@Nullable` dans l'entité, le DTO et le record de réponse.
 
+## Développement piloté par les tests (TDD)
+
+Toute évolution du comportement (nouvelle fonctionnalité, correction de bug, nouvelle règle métier) se fait en
+TDD : **aucune ligne de code de production sans un test qui échoue et qui la justifie.**
+
+### Le cycle
+
+1. **Rouge** : écrire **un** test qui décrit le comportement attendu, le lancer et le voir **échouer pour la bonne
+   raison** (assertion fausse, statut HTTP inattendu), pas pour une erreur de compilation ou de configuration.
+   Le code de production minimal pour que le test compile (signature, DTO vide) est autorisé à ce stade.
+2. **Vert** : écrire le code **le plus simple** qui fait passer ce test, sans anticiper les cas suivants.
+3. **Refactoriser** : nettoyer le code et le test (doublons, nommage, conventions de ce document) en gardant
+   tous les tests au vert.
+
+Puis recommencer avec le cas suivant. Un cycle dure quelques minutes ; si un test demande beaucoup de code pour
+passer, le découper en cas plus petits.
+
+### En pratique
+
+- **Correction de bug** : commencer par un test qui reproduit le bug (rouge), puis corriger. Le test reste
+  comme test de non-régression.
+- **Quel type de test écrire en premier** :
+  - un comportement visible de l'API (route, code HTTP, corps de réponse, erreur Problem Details) → test
+    d'intégration dans `ApiIntegrationTest`, dans le `@Nested` de la ressource ;
+  - une règle de calcul pure (rotation, calendrier, montants) → test unitaire sans Spring sur une méthode
+    `static` package-private, plus rapide à faire tourner en boucle.
+- Le nom du test décrit le comportement, pas la méthode testée : `rejectsConsumptionBeyondStock`, pas
+  `testConsume`.
+- **Pas de test écrit après coup pour « couvrir » du code** : s'il manque un test pour du code existant qu'on
+  modifie, l'écrire d'abord et le voir passer (caractérisation), puis appliquer le cycle au changement.
+- Un refactoring pur (aucun changement de comportement) ne demande pas de nouveau test, mais tous les tests
+  existants doivent rester verts avant et après.
+
+### Lancer les tests pendant le cycle
+
+```bash
+./mvnw test -Dtest=TaskRotationTest                                     # une classe
+./mvnw test -Dtest='TaskRotationTest#worksWithNonContiguousIds'         # un test
+./mvnw test -Dtest='ApiIntegrationTest$Tasks'                           # un @Nested
+./mvnw verify                                                           # tout + formatage, avant de commiter
+```
+
+`./mvnw test` compile avec NullAway mais ne vérifie pas le formatage ; lancer `./mvnw spotless:apply` puis
+`./mvnw verify` avant chaque commit.
+
+### Commits
+
+- Un commit contient le test **et** le code qui le fait passer : la branche reste toujours au vert, et la CI
+  n'échoue jamais à cause d'un test rouge commité volontairement.
+- Une revue (PR) vérifie qu'un changement de comportement est accompagné du test qui le décrit.
+
 ## Tests
 
 - `./mvnw verify` lance tous les tests ; PostgreSQL est fourni par Testcontainers (Docker requis).
@@ -152,6 +203,11 @@ et l'ordre des imports. `./mvnw verify`, et donc la CI, échoue si un fichier n'
   données de départ (`truncate` + `DataSeeder.seed()`).
 - Logique pure (rotation, calendrier) : tests unitaires sans Spring, sur des méthodes `static` package-private.
 - Assertions AssertJ (`assertThat`) ; `jsonPath` pour les réponses HTTP.
+- Couverture : `./mvnw verify` produit le rapport JaCoCo `target/site/jacoco/index.html` (artefact `coverage`
+  en CI). Il sert à repérer le code qu'aucun test ne décrit ; en TDD, une ligne non couverte est une ligne écrite
+  sans test qui la justifie.
+- Mockito est chargé comme agent Java par surefire (voir `pom.xml`) : ne pas redéfinir `<argLine>` sans garder
+  `@{argLine}` (agent JaCoCo) et l'agent Mockito.
 
 ## Écarts connus
 

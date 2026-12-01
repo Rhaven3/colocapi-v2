@@ -21,6 +21,7 @@
 		<palantir-java-format.version>2.103.0</palantir-java-format.version>
 		<error-prone.version>2.53.0</error-prone.version>
 		<nullaway.version>0.14.4</nullaway.version>
+		<jacoco.version>0.8.16</jacoco.version>
 	</properties>
 
 	<dependencies>
@@ -142,6 +143,8 @@
 				<artifactId>spotless-maven-plugin</artifactId>
 				<version>${spotless.version}</version>
 				<configuration>
+					<!-- Fins de ligne LF sur tous les OS (voir .gitattributes), même avec core.autocrlf=true sous Windows -->
+					<lineEndings>UNIX</lineEndings>
 					<java>
 						<palantirJavaFormat>
 							<version>${palantir-java-format.version}</version>
@@ -157,6 +160,52 @@
 					<execution>
 						<goals>
 							<goal>check</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
+
+			<!-- Mockito chargé comme agent Java au lancement des tests, comme le recommande sa documentation : il ne
+			     s'attache plus lui-même à la JVM (mécanisme déprécié, qui échoue si le chemin du dépôt Maven contient
+			     un caractère accentué). La propriété org.mockito:mockito-core:jar vient de dependency:properties. -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-dependency-plugin</artifactId>
+				<executions>
+					<execution>
+						<goals>
+							<goal>properties</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<!-- @{argLine} : agent JaCoCo (prepare-agent) -->
+					<argLine>@{argLine} -javaagent:"${org.mockito:mockito-core:jar}"</argLine>
+				</configuration>
+			</plugin>
+
+			<!-- Couverture de code : l'agent JaCoCo instrumente les tests, ./mvnw verify produit le rapport
+			     target/site/jacoco/index.html (publié par la CI) -->
+			<plugin>
+				<groupId>org.jacoco</groupId>
+				<artifactId>jacoco-maven-plugin</artifactId>
+				<version>${jacoco.version}</version>
+				<executions>
+					<execution>
+						<id>prepare-agent</id>
+						<goals>
+							<goal>prepare-agent</goal>
+						</goals>
+					</execution>
+					<execution>
+						<id>report</id>
+						<phase>verify</phase>
+						<goals>
+							<goal>report</goal>
 						</goals>
 					</execution>
 				</executions>
