@@ -115,6 +115,7 @@ Prérequis : JDK 25 (Maven est fourni par le wrapper) et Docker.
 ```bash
 ./mvnw spring-boot:run   # démarre PostgreSQL (compose.yaml) puis l'API sur http://localhost:3000
 ./mvnw verify            # compile + tests (PostgreSQL via Testcontainers) + export de target/openapi.json
+                         # + couverture de code dans target/site/jacoco/index.html
 ./mvnw spotless:apply    # formate le code (vérifié par verify et la CI)
 ```
 

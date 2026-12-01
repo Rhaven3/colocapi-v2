@@ -40,6 +40,14 @@ jobs:
           path: target/surefire-reports/
           retention-days: 7
 
+      # Rapport de couverture JaCoCo (ouvrir index.html)
+      - name: Couverture de code
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: target/site/jacoco/
+          retention-days: 30
+
       # Spec OpenAPI générée par les tests, pour générer les types TypeScript du frontend
       - name: Spec OpenAPI
         uses: actions/upload-artifact@v7

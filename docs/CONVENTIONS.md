@@ -203,6 +203,11 @@ passer, le découper en cas plus petits.
   données de départ (`truncate` + `DataSeeder.seed()`).
 - Logique pure (rotation, calendrier) : tests unitaires sans Spring, sur des méthodes `static` package-private.
 - Assertions AssertJ (`assertThat`) ; `jsonPath` pour les réponses HTTP.
+- Couverture : `./mvnw verify` produit le rapport JaCoCo `target/site/jacoco/index.html` (artefact `coverage`
+  en CI). Il sert à repérer le code qu'aucun test ne décrit ; en TDD, une ligne non couverte est une ligne écrite
+  sans test qui la justifie.
+- Mockito est chargé comme agent Java par surefire (voir `pom.xml`) : ne pas redéfinir `<argLine>` sans garder
+  `@{argLine}` (agent JaCoCo) et l'agent Mockito.
 
 ## Écarts connus
 
