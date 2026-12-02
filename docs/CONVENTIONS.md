@@ -94,10 +94,24 @@ TypeScript généré pour le frontend. Ce qui ne sort pas des services porte un 
 - Modification : `PATCH` en JSON Merge Patch (`application/merge-patch+json`, `application/json` accepté).
 - Pagination : `page` / `size` en paramètres, réponse `PageResponse` (`content` + `page`).
 - Erreurs : Problem Details (RFC 9457) avec `type = urn:coloc:problem:<code>` (code en kebab-case :
-  `validation`, `not-found`, `unknown-reference`, `insufficient-stock`, `task-not-done`). Les erreurs de validation listent
-  les champs en défaut dans `errors`.
-- Codes : 400 corps invalide, 404 ressource de l'URL introuvable, 422 référence inconnue dans le corps ou
-  règle métier non respectée.
+  `validation`, `not-found`, `unknown-reference`, `insufficient-stock`, `task-not-done`, `unauthorized`). Les erreurs
+  de validation listent les champs en défaut dans `errors`.
+- Codes : 400 corps invalide, 401 route d'administration sans identifiants valides, 404 ressource de l'URL
+  introuvable, 422 référence inconnue dans le corps ou règle métier non respectée.
+
+## Sécurité
+
+- L'API est **publique par défaut** : l'usage quotidien de la coloc (consulter, acheter, consommer, cocher une
+  tâche) ne demande aucune connexion.
+- Les routes de **gestion** (création, modification, suppression des entités, opérations de maintenance) sont
+  annotées `@AdminOnly` (`fr.coloc.api.common.security`), sur la méthode du controller ou sur la classe.
+  Elles sont réservées au compte `admin` en HTTP Basic (mot de passe `COLOC_ADMIN_PASSWORD`) ; sans identifiants
+  valides : `401` en Problem Details (`urn:coloc:problem:unauthorized`). La spec OpenAPI les marque d'un cadenas
+  et documente le `401` automatiquement.
+- Sans mot de passe configuré, les routes `@AdminOnly` sont fermées à tout le monde (jamais ouvertes par défaut).
+- Pas de règle d'accès par URL dans `SecurityConfig` : l'annotation sur la route est la seule source de vérité.
+- En TDD, une nouvelle route `@AdminOnly` commence par deux tests d'intégration : `401` sans identifiants, succès
+  avec `httpBasic("admin", …)` (`spring-security-test`).
 
 ## Temps
 

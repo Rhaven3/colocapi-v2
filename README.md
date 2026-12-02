@@ -104,6 +104,7 @@ le fuseau de la JVM ou du conteneur. Ce fuseau définit aussi les jours des filt
 | `COLOC_TIME_ZONE`         | `Europe/Paris`                            | fuseau des tâches planifiées et des filtres par date |
 | `COLOC_LEGACY_IMPORT_DIR` | `/app/data` dans l'image Docker           | JSON de l'ancien backend à importer          |
 | `COLOC_SEED_EMPTY_DATABASE` | `false` (`true` avec le profil `dev`)   | données de départ dans une base vide         |
+| `COLOC_ADMIN_PASSWORD`    | aucun (`admin` avec le profil `dev`)      | mot de passe du compte `admin` (routes d'administration, HTTP Basic) ; sans valeur, ces routes sont fermées |
 | `PORT`                    | `3000`                                    | port HTTP                                    |
 | `HOST`                    | `0.0.0.0`                                 | adresse d'écoute                             |
 | `API_DOCS_ENABLED`        | `true`                                    | active Swagger UI et `/v3/api-docs`          |
@@ -176,6 +177,7 @@ services:
       DATABASE_URL: jdbc:postgresql://db:5432/coloc
       DATABASE_USERNAME: coloc
       DATABASE_PASSWORD: ${DB_PASSWORD}
+      COLOC_ADMIN_PASSWORD: ${ADMIN_PASSWORD}   # long et aléatoire : l'API est exposée sur Internet
     volumes:
       # Ancien volume de l'API Node.js : importé dans PostgreSQL au premier démarrage, puis inutile
       - coloc-api-data:/app/data:ro

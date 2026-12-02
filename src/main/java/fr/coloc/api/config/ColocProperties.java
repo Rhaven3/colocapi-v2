@@ -3,6 +3,7 @@ package fr.coloc.api.config;
 import java.nio.file.Path;
 import java.time.ZoneId;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -16,6 +17,13 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param seedEmptyDatabase remplit une base vide avec les données de départ ({@code classpath:seed/}) ; activé
  *                        uniquement en développement (profil {@code dev}), désactivé par défaut
  *                        (variable d'environnement {@code COLOC_SEED_EMPTY_DATABASE})
+ * @param adminPassword   mot de passe du compte {@code admin} (HTTP Basic) qui donne accès aux routes
+ *                        d'administration ; {@code null} pour les fermer à tout le monde
+ *                        (variable d'environnement {@code COLOC_ADMIN_PASSWORD})
  */
 @ConfigurationProperties(prefix = "coloc")
-public record ColocProperties(Path legacyImportDir, ZoneId timeZone, boolean seedEmptyDatabase) {}
+public record ColocProperties(
+        Path legacyImportDir,
+        ZoneId timeZone,
+        boolean seedEmptyDatabase,
+        @Nullable String adminPassword) {}

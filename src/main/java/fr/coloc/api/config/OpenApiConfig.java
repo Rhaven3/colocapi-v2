@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import fr.coloc.api.common.security.AdminOnly;
+import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.info.License;
@@ -14,10 +16,15 @@ import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.ObjectSchema;
 import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.media.StringSchema;
+import io.swagger.v3.oas.models.responses.ApiResponse;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springdoc.core.customizers.OperationCustomizer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 
 /**
  * Documentation OpenAPI générée par springdoc.
@@ -43,8 +50,11 @@ public class OpenApiConfig {
             - création : `201 Created` + en-tête `Location` + ressource créée ;
             - erreurs : Problem Details (RFC 9457), `type` = `urn:coloc:problem:<code>`.
 
-            Authentification : aucune. L'API n'est joignable qu'à travers le proxy du frontend.
+            Authentification : aucune, sauf pour les routes d'administration (cadenas), réservées au compte `admin`
+            en HTTP Basic ; sans identifiants valides, elles répondent `401` (`urn:coloc:problem:unauthorized`).
             """;
+
+    private static final String ADMIN_SCHEME = "admin";
 
     @Bean
     OpenAPI colocOpenApi(@Value("${coloc.api-version:dev}") String version) {
@@ -53,7 +63,33 @@ public class OpenApiConfig {
                         .title("Coloc API")
                         .version(version)
                         .description(DESCRIPTION)
-                        .license(new License().name("MIT").identifier("MIT")));
+                        .license(new License().name("MIT").identifier("MIT")))
+                .components(new Components()
+                        .addSecuritySchemes(
+                                ADMIN_SCHEME,
+                                new SecurityScheme()
+                                        .type(SecurityScheme.Type.HTTP)
+                                        .scheme("basic")
+                                        .description("Compte `admin`, mot de passe `COLOC_ADMIN_PASSWORD`")));
+    }
+
+    /**
+     * Routes {@link AdminOnly} : exigent le schéma {@code admin} (cadenas et bouton « Authorize » dans Swagger UI) et
+     * documentent la réponse {@code 401}.
+     */
+    @Bean
+    OperationCustomizer adminOnlyRoutes() {
+        return (operation, handlerMethod) -> {
+            if (AnnotatedElementUtils.hasAnnotation(handlerMethod.getMethod(), AdminOnly.class)
+                    || AnnotatedElementUtils.hasAnnotation(handlerMethod.getBeanType(), AdminOnly.class)) {
+                operation.addSecurityItem(new SecurityRequirement().addList(ADMIN_SCHEME));
+                operation
+                        .getResponses()
+                        .addApiResponse(
+                                "401", new ApiResponse().description("Réservé à l'administrateur (HTTP Basic)"));
+            }
+            return operation;
+        };
     }
 
     /**
