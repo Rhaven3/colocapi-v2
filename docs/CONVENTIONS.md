@@ -33,7 +33,8 @@ src/main/java/fr/coloc/api
   `RoommateService.getReference`), jamais par son repository.
 - Quand l'appel irait à contre-sens des dépendances (la feature référencée doit prévenir celles qui la
   référencent), elle publie un **événement** synchrone, traité dans la même transaction
-  (ex. `RoommateLeavingEvent`, écouté par `TaskService` pour réassigner les tâches).
+  (ex. `RoommateLeavingEvent`, écouté par `TaskService` pour réassigner les tâches ; `ReceiptCancelledEvent`,
+  écouté par `ProductService` pour supprimer le lot d'un achat annulé).
 - Les tests suivent le même package que la classe testée (`fr.coloc.api.features.task.TaskRotationTest`).
 
 ## Nommage

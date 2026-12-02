@@ -11,9 +11,13 @@ import fr.coloc.api.features.product.models.CreateProductRequest;
 import fr.coloc.api.features.product.models.Product;
 import fr.coloc.api.features.product.models.ProductCategoryEntity;
 import fr.coloc.api.features.product.models.ProductEntity;
+import fr.coloc.api.features.product.models.UpdateProductRequest;
+import fr.coloc.api.features.receipt.ReceiptBuyerChangedEvent;
+import fr.coloc.api.features.receipt.ReceiptCancelledEvent;
 import fr.coloc.api.features.receipt.ReceiptService;
 import fr.coloc.api.features.roommate.RoommateService;
 import fr.coloc.api.features.roommate.models.RoommateEntity;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,10 +53,7 @@ public class ProductService {
     }
 
     public Product findById(UUID id) {
-        return productRepository
-                .findById(id)
-                .map(Product::from)
-                .orElseThrow(() -> new NotFoundException("Produit " + id + " introuvable"));
+        return Product.from(getProduct(id));
     }
 
     /** Enregistre un achat : crée le ticket puis le lot correspondant (dans une même transaction). */
@@ -67,5 +68,52 @@ public class ProductService {
 
         ProductEntity product = new ProductEntity(productId, category, request.quantity(), buyer, now, receiptId);
         return Product.from(productRepository.save(product));
+    }
+
+    /**
+     * Corrige le stock d'un lot (JSON Merge Patch : seuls les champs présents sont modifiés). Le ticket ne change pas.
+     *
+     * @throws fr.coloc.api.common.error.UnknownReferenceException si la catégorie n'existe pas (422)
+     */
+    @Transactional
+    public Product update(UUID id, UpdateProductRequest request) {
+        ProductEntity product = getProduct(id);
+        Integer categoryId = request.getCategoryId();
+        if (categoryId != null) {
+            product.moveTo(categoryService.getReference(categoryId));
+        }
+        Integer quantity = request.getQuantity();
+        if (quantity != null) {
+            product.changeQuantity(quantity);
+        }
+        return Product.from(product);
+    }
+
+    /** Retire un lot du stock (perdu, jeté, saisi en trop) ; le ticket de l'achat est conservé. */
+    @Transactional
+    public void delete(UUID id) {
+        productRepository.delete(getProduct(id));
+    }
+
+    /** Acheteur corrigé sur le ticket : le lot, s'il est encore en stock, prend le même. */
+    @EventListener
+    @Transactional
+    public void onReceiptBuyerChanged(ReceiptBuyerChangedEvent event) {
+        productRepository
+                .findById(event.productId())
+                .ifPresent(lot -> lot.changeBuyer(roommateService.getReference(event.roommateId())));
+    }
+
+    /** Achat annulé : le lot, s'il est encore en stock, est supprimé avec son ticket. */
+    @EventListener
+    @Transactional
+    public void onReceiptCancelled(ReceiptCancelledEvent event) {
+        productRepository.findById(event.productId()).ifPresent(productRepository::delete);
+    }
+
+    private ProductEntity getProduct(UUID id) {
+        return productRepository
+                .findById(id)
+                .orElseThrow(() -> new NotFoundException("Produit " + id + " introuvable"));
     }
 }

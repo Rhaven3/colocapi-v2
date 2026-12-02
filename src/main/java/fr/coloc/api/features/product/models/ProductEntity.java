@@ -63,6 +63,21 @@ public class ProductEntity extends AssignedIdEntity<UUID> {
         return taken;
     }
 
+    /** Correction : le lot appartient à une autre catégorie. */
+    public void moveTo(ProductCategoryEntity category) {
+        this.category = category;
+    }
+
+    /** Correction de l'acheteur, reprise du ticket de l'achat. */
+    public void changeBuyer(RoommateEntity buyer) {
+        this.buyer = buyer;
+    }
+
+    /** Correction de la quantité restante (au moins 1 : un lot vide se supprime). */
+    public void changeQuantity(int quantity) {
+        this.quantity = quantity;
+    }
+
     public boolean isEmpty() {
         return quantity == 0;
     }

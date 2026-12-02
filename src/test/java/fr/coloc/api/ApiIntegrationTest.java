@@ -397,6 +397,55 @@ class ApiIntegrationTest {
         void malformedIdIs400() throws Exception {
             mvc.perform(get("/api/products/not-a-uuid")).andExpect(status().isBadRequest());
         }
+
+        @Test
+        void correctionRequiresAdmin() throws Exception {
+            String id = buy(3, 6, 2, 499).get("id").asString();
+
+            mvc.perform(patch("/api/products/" + id)
+                            .contentType("application/merge-patch+json")
+                            .content("{\"quantity\":4}"))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(delete("/api/products/" + id)).andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        void updateCorrectsCategoryAndQuantity() throws Exception {
+            JsonNode product = buy(3, 6, 2, 499);
+            String id = product.get("id").asString();
+
+            mvc.perform(patch("/api/products/" + id)
+                            .with(admin())
+                            .contentType("application/merge-patch+json")
+                            .content("{\"categoryId\":2,\"quantity\":4}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.categoryId").value(2))
+                    .andExpect(jsonPath("$.quantity").value(4))
+                    .andExpect(jsonPath("$.buyerId").value(2));
+
+            mvc.perform(get("/api/product-categories/3"))
+                    .andExpect(jsonPath("$.stock").value(0));
+            mvc.perform(get("/api/product-categories/2"))
+                    .andExpect(jsonPath("$.stock").value(4));
+            mvc.perform(get("/api/receipts/" + product.get("receiptId").asString()))
+                    .andExpect(jsonPath("$.priceCents").value(499));
+        }
+
+        @Test
+        void deleteRemovesTheLotButKeepsTheReceipt() throws Exception {
+            JsonNode product = buy(3, 6, 2, 499);
+            String id = product.get("id").asString();
+
+            mvc.perform(delete("/api/products/" + id).with(admin())).andExpect(status().isNoContent());
+
+            mvc.perform(get("/api/products/" + id)).andExpect(status().isNotFound());
+            mvc.perform(get("/api/product-categories/3"))
+                    .andExpect(jsonPath("$.stock").value(0));
+            mvc.perform(get("/api/receipts/" + product.get("receiptId").asString()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.priceCents").value(499));
+            mvc.perform(delete("/api/products/" + id).with(admin())).andExpect(status().isNotFound());
+        }
     }
 
     @Nested
@@ -462,6 +511,79 @@ class ApiIntegrationTest {
 
     @Nested
     class Receipts {
+
+        @Test
+        void correctionRequiresAdmin() throws Exception {
+            String receiptId = buy(3, 6, 2, 499).get("receiptId").asString();
+
+            mvc.perform(patch("/api/receipts/" + receiptId)
+                            .contentType("application/merge-patch+json")
+                            .content("{\"priceCents\":450}"))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(delete("/api/receipts/" + receiptId)).andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        void updateCorrectsThePrice() throws Exception {
+            String receiptId = buy(3, 6, 2, 499).get("receiptId").asString();
+
+            mvc.perform(patch("/api/receipts/" + receiptId)
+                            .with(admin())
+                            .contentType("application/merge-patch+json")
+                            .content("{\"priceCents\":450}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.priceCents").value(450))
+                    .andExpect(jsonPath("$.roommateId").value(2));
+            mvc.perform(get("/api/receipts/" + receiptId))
+                    .andExpect(jsonPath("$.priceCents").value(450));
+        }
+
+        @Test
+        void updateBuyerAlsoCorrectsTheLotInStock() throws Exception {
+            JsonNode product = buy(3, 6, 2, 499);
+            String receiptId = product.get("receiptId").asString();
+
+            mvc.perform(patch("/api/receipts/" + receiptId)
+                            .with(admin())
+                            .contentType("application/merge-patch+json")
+                            .content("{\"roommateId\":1}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.roommateId").value(1))
+                    .andExpect(jsonPath("$.priceCents").value(499));
+            mvc.perform(get("/api/products/" + product.get("id").asString()))
+                    .andExpect(jsonPath("$.buyerId").value(1));
+        }
+
+        @Test
+        void deleteCancelsThePurchaseWithItsLot() throws Exception {
+            JsonNode product = buy(3, 6, 2, 499);
+            String receiptId = product.get("receiptId").asString();
+
+            mvc.perform(delete("/api/receipts/" + receiptId).with(admin())).andExpect(status().isNoContent());
+
+            mvc.perform(get("/api/receipts/" + receiptId)).andExpect(status().isNotFound());
+            mvc.perform(get("/api/products/" + product.get("id").asString())).andExpect(status().isNotFound());
+            mvc.perform(get("/api/product-categories/3"))
+                    .andExpect(jsonPath("$.stock").value(0));
+            mvc.perform(delete("/api/receipts/" + receiptId).with(admin())).andExpect(status().isNotFound());
+        }
+
+        @Test
+        void receiptOfAConsumedLotCanStillBeCorrectedAndCancelled() throws Exception {
+            String receiptId = buy(3, 6, 2, 499).get("receiptId").asString();
+            mvc.perform(post("/api/product-categories/3/consumptions")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"quantity\":6}"))
+                    .andExpect(status().isCreated());
+
+            mvc.perform(patch("/api/receipts/" + receiptId)
+                            .with(admin())
+                            .contentType("application/merge-patch+json")
+                            .content("{\"roommateId\":1}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.roommateId").value(1));
+            mvc.perform(delete("/api/receipts/" + receiptId).with(admin())).andExpect(status().isNoContent());
+        }
 
         @Test
         void pagedNewestFirstAndFiltered() throws Exception {

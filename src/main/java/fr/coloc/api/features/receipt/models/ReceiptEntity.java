@@ -40,6 +40,14 @@ public class ReceiptEntity extends AssignedIdEntity<UUID> {
         this.purchasedAt = purchasedAt;
     }
 
+    public void changePrice(int priceCents) {
+        this.priceCents = priceCents;
+    }
+
+    public void changeRoommate(RoommateEntity roommate) {
+        this.roommate = roommate;
+    }
+
     @Override
     public UUID getId() {
         return id;
