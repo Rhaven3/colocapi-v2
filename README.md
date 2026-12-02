@@ -46,6 +46,7 @@ npx openapi-typescript ../colocapi-v2/target/openapi.json -o src/api/schema.d.ts
 | `POST /api/products` | achat : crée un lot et son ticket |
 | `GET /api/receipts?roommateId=&from=&to=&page=&size=`, `GET /api/receipts/{id}` | tickets (lecture seule, paginés) |
 | `GET /api/tasks`, `GET /api/tasks/{id}`, `PATCH /api/tasks/{id}` | tâches (`done`, `assigneeId`) |
+| 🔒 `POST /api/tasks`, `PUT /api/tasks/{id}`, `DELETE /api/tasks/{id}` | création (non faite, identifiant = plus grand + 1), remplacement de la définition (`done` conservé), suppression |
 | `POST /api/tasks/{id}/rotation` | passe une tâche faite au colocataire suivant (`422` si non faite) |
 | `GET /api/reminders` | rappels |
 

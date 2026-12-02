@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -498,6 +499,101 @@ class ApiIntegrationTest {
 
     @Nested
     class Tasks {
+
+        static final String NEW_TASK = """
+                {"name": "Plantes", "description": "Arroser le salon", "recurrence": "WEEKLY",
+                 "preferredDayOfWeek": 6, "assigneeId": 3}""";
+
+        @Test
+        void managementRequiresAdmin() throws Exception {
+            mvc.perform(post("/api/tasks")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(NEW_TASK))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(put("/api/tasks/10")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(NEW_TASK))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(delete("/api/tasks/10")).andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        void createAssignsNextIdAndIsNotDone() throws Exception {
+            var response = mvc.perform(post("/api/tasks")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(NEW_TASK))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.id").value(11))
+                    .andExpect(jsonPath("$.name").value("Plantes"))
+                    .andExpect(jsonPath("$.recurrence").value("WEEKLY"))
+                    .andExpect(jsonPath("$.preferredDayOfWeek").value(6))
+                    .andExpect(jsonPath("$.assigneeId").value(3))
+                    .andExpect(jsonPath("$.done").value(false))
+                    .andReturn()
+                    .getResponse();
+            assertThat(response.getHeader("Location")).endsWith("/api/tasks/11");
+
+            mvc.perform(post("/api/tasks")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"Vitres\",\"recurrence\":\"MONTHLY\",\"assigneeId\":1}"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.id").value(12))
+                    .andExpect(jsonPath("$.description").value(""))
+                    .andExpect(jsonPath("$.preferredDayOfWeek").isEmpty());
+        }
+
+        @Test
+        void replaceOverwritesTheDefinitionButKeepsDone() throws Exception {
+            mvc.perform(patch("/api/tasks/10")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"done\":true}"))
+                    .andExpect(status().isOk());
+
+            mvc.perform(put("/api/tasks/10")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"name": "Salle de bain", "recurrence": "BIWEEKLY", "assigneeId": 1}"""))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(10))
+                    .andExpect(jsonPath("$.name").value("Salle de bain"))
+                    .andExpect(jsonPath("$.description").value(""))
+                    .andExpect(jsonPath("$.recurrence").value("BIWEEKLY"))
+                    .andExpect(jsonPath("$.preferredDayOfWeek").isEmpty())
+                    .andExpect(jsonPath("$.assigneeId").value(1))
+                    .andExpect(jsonPath("$.done").value(true));
+            mvc.perform(get("/api/tasks/10")).andExpect(jsonPath("$.name").value("Salle de bain"));
+        }
+
+        @Test
+        void definitionErrors() throws Exception {
+            mvc.perform(put("/api/tasks/999")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(NEW_TASK))
+                    .andExpect(status().isNotFound());
+            mvc.perform(post("/api/tasks")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(NEW_TASK.replace("\"assigneeId\": 3", "\"assigneeId\": 99")))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.type").value("urn:coloc:problem:unknown-reference"));
+            mvc.perform(post("/api/tasks")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(NEW_TASK.replace("\"preferredDayOfWeek\": 6", "\"preferredDayOfWeek\": 8")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("preferredDayOfWeek"));
+        }
+
+        @Test
+        void deleteRemovesTheTask() throws Exception {
+            mvc.perform(delete("/api/tasks/10").with(admin())).andExpect(status().isNoContent());
+            mvc.perform(get("/api/tasks/10")).andExpect(status().isNotFound());
+            mvc.perform(delete("/api/tasks/10").with(admin())).andExpect(status().isNotFound());
+        }
 
         @Test
         void listUsesNewFormat() throws Exception {

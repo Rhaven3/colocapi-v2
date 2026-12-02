@@ -7,6 +7,7 @@ import fr.coloc.api.features.roommate.RoommateLeavingEvent;
 import fr.coloc.api.features.roommate.RoommateService;
 import fr.coloc.api.features.task.models.Recurrence;
 import fr.coloc.api.features.task.models.Task;
+import fr.coloc.api.features.task.models.TaskDefinitionRequest;
 import fr.coloc.api.features.task.models.TaskEntity;
 import fr.coloc.api.features.task.models.UpdateTaskRequest;
 import org.slf4j.Logger;
@@ -36,6 +37,53 @@ public class TaskService {
 
     public Task findById(int id) {
         return Task.from(getTask(id));
+    }
+
+    /**
+     * Nouvelle tâche, non faite.
+     *
+     * @throws fr.coloc.api.common.error.UnknownReferenceException si le colocataire assigné n'existe pas (422)
+     */
+    @Transactional
+    public Task create(TaskDefinitionRequest request) {
+        TaskEntity task = new TaskEntity(
+                repository.findNextId(),
+                request.name(),
+                descriptionOf(request),
+                request.recurrence(),
+                request.preferredDayOfWeek(),
+                roommateService.getReference(request.assigneeId()),
+                false);
+        return Task.from(repository.save(task));
+    }
+
+    /**
+     * Remplace la définition d'une tâche (nom, description, récurrence, jour, assigné) ; son état {@code done}
+     * est conservé.
+     *
+     * @throws fr.coloc.api.common.error.UnknownReferenceException si le colocataire assigné n'existe pas (422)
+     */
+    @Transactional
+    public Task replace(int id, TaskDefinitionRequest request) {
+        TaskEntity task = getTask(id);
+        task.redefine(
+                request.name(),
+                descriptionOf(request),
+                request.recurrence(),
+                request.preferredDayOfWeek(),
+                roommateService.getReference(request.assigneeId()));
+        return Task.from(task);
+    }
+
+    @Transactional
+    public void delete(int id) {
+        repository.delete(getTask(id));
+    }
+
+    /** Description de la requête, vide si absente. */
+    private static String descriptionOf(TaskDefinitionRequest request) {
+        String description = request.description();
+        return description != null ? description : "";
     }
 
     /** Applique un JSON Merge Patch : seuls les champs présents dans la requête sont modifiés. */
