@@ -711,12 +711,83 @@ class ApiIntegrationTest {
         }
     }
 
-    @Test
-    void reminders() throws Exception {
-        mvc.perform(get("/api/reminders"))
-                .andExpect(jsonPath("$", hasSize(6)))
-                .andExpect(jsonPath("$[0].id").value(1))
-                .andExpect(jsonPath("$[0].text").isString());
+    @Nested
+    class Reminders {
+
+        @Test
+        void reminders() throws Exception {
+            mvc.perform(get("/api/reminders"))
+                    .andExpect(jsonPath("$", hasSize(6)))
+                    .andExpect(jsonPath("$[0].id").value(1))
+                    .andExpect(jsonPath("$[0].text").isString());
+        }
+
+        @Test
+        void managementRequiresAdmin() throws Exception {
+            mvc.perform(post("/api/reminders")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"text\":\"Sortir le compost\"}"))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(patch("/api/reminders/1")
+                            .contentType("application/merge-patch+json")
+                            .content("{\"text\":\"Sortir le compost\"}"))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(delete("/api/reminders/1")).andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        void createAssignsNextIdAndIsReadable() throws Exception {
+            var response = mvc.perform(post("/api/reminders")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"text\":\"Sortir le compost\"}"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.id").value(7))
+                    .andExpect(jsonPath("$.text").value("Sortir le compost"))
+                    .andReturn()
+                    .getResponse();
+            assertThat(response.getHeader("Location")).endsWith("/api/reminders/7");
+
+            mvc.perform(get("/api/reminders/7"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.text").value("Sortir le compost"));
+            mvc.perform(get("/api/reminders/99")).andExpect(status().isNotFound());
+        }
+
+        @Test
+        void updateChangesTheText() throws Exception {
+            mvc.perform(patch("/api/reminders/1")
+                            .with(admin())
+                            .contentType("application/merge-patch+json")
+                            .content("{\"text\":\"Sortir le compost\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(1))
+                    .andExpect(jsonPath("$.text").value("Sortir le compost"));
+            mvc.perform(get("/api/reminders/1")).andExpect(jsonPath("$.text").value("Sortir le compost"));
+        }
+
+        @Test
+        void deleteRemovesTheReminder() throws Exception {
+            mvc.perform(delete("/api/reminders/1").with(admin())).andExpect(status().isNoContent());
+            mvc.perform(get("/api/reminders/1")).andExpect(status().isNotFound());
+            mvc.perform(delete("/api/reminders/1").with(admin())).andExpect(status().isNotFound());
+        }
+
+        @Test
+        void textCannotBeBlankOrNull() throws Exception {
+            mvc.perform(post("/api/reminders")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"text\":\"  \"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("text"));
+            mvc.perform(patch("/api/reminders/1")
+                            .with(admin())
+                            .contentType("application/merge-patch+json")
+                            .content("{\"text\":null}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("text"));
+        }
     }
 
     /** Vérifie la doc OpenAPI et l'exporte dans target/openapi.json (pour générer les types du frontend). */

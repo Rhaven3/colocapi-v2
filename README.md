@@ -48,7 +48,8 @@ npx openapi-typescript ../colocapi-v2/target/openapi.json -o src/api/schema.d.ts
 | `GET /api/tasks`, `GET /api/tasks/{id}`, `PATCH /api/tasks/{id}` | tâches (`done`, `assigneeId`) |
 | 🔒 `POST /api/tasks`, `PUT /api/tasks/{id}`, `DELETE /api/tasks/{id}` | création (non faite, identifiant = plus grand + 1), remplacement de la définition (`done` conservé), suppression |
 | `POST /api/tasks/{id}/rotation` | passe une tâche faite au colocataire suivant (`422` si non faite) |
-| `GET /api/reminders` | rappels |
+| `GET /api/reminders`, `GET /api/reminders/{id}` | rappels |
+| 🔒 `POST /api/reminders`, `PATCH /api/reminders/{id}`, `DELETE /api/reminders/{id}` | création (identifiant = plus grand + 1), modification du texte, suppression |
 
 ## Architecture
 
