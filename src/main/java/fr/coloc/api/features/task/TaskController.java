@@ -1,5 +1,7 @@
 package fr.coloc.api.features.task;
 
+import static fr.coloc.api.common.web.MediaTypes.MERGE_PATCH_JSON;
+
 import java.util.List;
 
 import fr.coloc.api.features.task.models.Task;
@@ -21,8 +23,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/tasks")
 public class TaskController {
-
-    static final String MERGE_PATCH_JSON = "application/merge-patch+json";
 
     private final TaskService service;
 

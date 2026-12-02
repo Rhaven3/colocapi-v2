@@ -2,6 +2,8 @@ package fr.coloc.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -28,13 +30,16 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest
+@SpringBootTest(properties = "coloc.admin-password=" + ApiIntegrationTest.ADMIN_PASSWORD)
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class ApiIntegrationTest {
+
+    static final String ADMIN_PASSWORD = "mot-de-passe-de-test";
 
     @Autowired
     MockMvc mvc;
@@ -75,6 +80,11 @@ class ApiIntegrationTest {
         return jsonMapper.readTree(body);
     }
 
+    /** Identifiants du compte admin, pour les routes {@code @AdminOnly}. */
+    static RequestPostProcessor admin() {
+        return httpBasic("admin", ADMIN_PASSWORD);
+    }
+
     @Test
     void clockUsesTheColocTimeZoneRatherThanTheJvmOne() {
         assertThat(clock.getZone()).isEqualTo(ZoneId.of("Europe/Paris"));
@@ -105,6 +115,122 @@ class ApiIntegrationTest {
                     .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                     .andExpect(jsonPath("$.type").value("urn:coloc:problem:not-found"))
                     .andExpect(jsonPath("$.status").value(404));
+        }
+
+        @Test
+        void createRequiresAdmin() throws Exception {
+            mvc.perform(post("/api/roommates")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"Milo\",\"initial\":\"M\",\"color\":\"milo\"}"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.type").value("urn:coloc:problem:unauthorized"));
+        }
+
+        @Test
+        void createAssignsNextIdAfterTheHighest() throws Exception {
+            var response = mvc.perform(post("/api/roommates")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"Milo\",\"initial\":\"M\",\"color\":\"milo\"}"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.id").value(4))
+                    .andExpect(jsonPath("$.name").value("Milo"))
+                    .andReturn()
+                    .getResponse();
+            assertThat(response.getHeader("Location")).endsWith("/api/roommates/4");
+
+            mvc.perform(get("/api/roommates/4"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.initial").value("M"))
+                    .andExpect(jsonPath("$.color").value("milo"));
+        }
+
+        @Test
+        void createRejectsBlankFields() throws Exception {
+            mvc.perform(post("/api/roommates")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"\",\"initial\":\"M\",\"color\":\"milo\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.type").value("urn:coloc:problem:validation"))
+                    .andExpect(jsonPath("$.errors[0].field").value("name"));
+        }
+
+        @Test
+        void updateRequiresAdmin() throws Exception {
+            mvc.perform(patch("/api/roommates/2")
+                            .contentType("application/merge-patch+json")
+                            .content("{\"name\":\"Novella\"}"))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        void updateChangesOnlyTheGivenFields() throws Exception {
+            mvc.perform(patch("/api/roommates/2")
+                            .with(admin())
+                            .contentType("application/merge-patch+json")
+                            .content("{\"name\":\"Novella\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.name").value("Novella"))
+                    .andExpect(jsonPath("$.initial").value("N"))
+                    .andExpect(jsonPath("$.color").value("nova"));
+            mvc.perform(get("/api/roommates/2")).andExpect(jsonPath("$.name").value("Novella"));
+        }
+
+        @Test
+        void deleteRequiresAdmin() throws Exception {
+            mvc.perform(delete("/api/roommates/2")).andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        void deleteRemovesTheRoommate() throws Exception {
+            mvc.perform(post("/api/roommates")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"Milo\",\"initial\":\"M\",\"color\":\"milo\"}"))
+                    .andExpect(status().isCreated());
+
+            mvc.perform(delete("/api/roommates/4").with(admin())).andExpect(status().isNoContent());
+            mvc.perform(get("/api/roommates/4")).andExpect(status().isNotFound());
+            mvc.perform(delete("/api/roommates/4").with(admin())).andExpect(status().isNotFound());
+        }
+
+        @Test
+        void deleteHandsTheirTasksToTheNextRoommateInRotation() throws Exception {
+            mvc.perform(get("/api/tasks/10")).andExpect(jsonPath("$.assigneeId").value(2));
+
+            mvc.perform(delete("/api/roommates/2").with(admin())).andExpect(status().isNoContent());
+
+            mvc.perform(get("/api/tasks/10")).andExpect(jsonPath("$.assigneeId").value(3));
+        }
+
+        @Test
+        void deleteKeepsTheirPurchasesWithoutBuyer() throws Exception {
+            JsonNode product = buy(3, 6, 2, 499);
+            String productId = product.get("id").asString();
+            String receiptId = product.get("receiptId").asString();
+
+            mvc.perform(delete("/api/roommates/2").with(admin())).andExpect(status().isNoContent());
+
+            mvc.perform(get("/api/products/" + productId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.quantity").value(6))
+                    .andExpect(jsonPath("$.buyerId").isEmpty());
+            mvc.perform(get("/api/receipts/" + receiptId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.priceCents").value(499))
+                    .andExpect(jsonPath("$.roommateId").isEmpty());
+        }
+
+        @Test
+        void lastRoommateCannotLeaveWhileTasksRemain() throws Exception {
+            mvc.perform(delete("/api/roommates/1").with(admin())).andExpect(status().isNoContent());
+            mvc.perform(delete("/api/roommates/2").with(admin())).andExpect(status().isNoContent());
+
+            mvc.perform(delete("/api/roommates/3").with(admin()))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.type").value("urn:coloc:problem:last-roommate-with-tasks"));
+            mvc.perform(get("/api/roommates/3")).andExpect(status().isOk());
         }
     }
 

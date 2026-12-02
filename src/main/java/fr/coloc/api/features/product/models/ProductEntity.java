@@ -27,9 +27,10 @@ public class ProductEntity extends AssignedIdEntity<UUID> {
 
     private int quantity;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    /** {@code null} si l'acheteur a quitté la coloc depuis. */
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "buyer_id")
-    private RoommateEntity buyer;
+    private @Nullable RoommateEntity buyer;
 
     private Instant purchasedAt;
     private @Nullable UUID receiptId;
@@ -79,7 +80,7 @@ public class ProductEntity extends AssignedIdEntity<UUID> {
         return quantity;
     }
 
-    public RoommateEntity getBuyer() {
+    public @Nullable RoommateEntity getBuyer() {
         return buyer;
     }
 

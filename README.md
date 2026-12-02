@@ -27,13 +27,17 @@ npx openapi-typescript ../colocapi-v2/target/openapi.json -o src/api/schema.d.ts
 - création : `201 Created` + en-tête `Location` + ressource créée ;
 - modification : `PATCH` en JSON Merge Patch (seuls les champs envoyés sont modifiés) ;
 - erreurs : Problem Details (RFC 9457), `type` = `urn:coloc:problem:<code>`
-  (`validation`, `not-found`, `unknown-reference`, `insufficient-stock`, `task-not-done`).
+  (`validation`, `not-found`, `unknown-reference`, `insufficient-stock`, `task-not-done`, `unauthorized`,
+  `last-roommate-with-tasks`) ;
+- routes d'administration (🔒) : compte `admin` en HTTP Basic, mot de passe `COLOC_ADMIN_PASSWORD`.
 
 ### Routes
 
 | Route | Description |
 |---|---|
 | `GET /api/roommates`, `GET /api/roommates/{id}` | colocataires |
+| 🔒 `POST /api/roommates`, `PATCH /api/roommates/{id}` | arrivée d'un colocataire (identifiant = plus grand + 1, fin de rotation), modification |
+| 🔒 `DELETE /api/roommates/{id}` | départ définitif : tâches passées au suivant de la rotation, lots et tickets gardés sans acheteur (`422` pour le dernier colocataire s'il reste des tâches) |
 | `GET /api/product-categories`, `GET /api/product-categories/{id}` | catégories avec `stock` et `lowStock` calculés |
 | `POST /api/product-categories/{id}/consumptions` | consommation de stock (`422` si stock insuffisant) |
 | `GET /api/products?categoryId=`, `GET /api/products/{id}` | lots en stock |

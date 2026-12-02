@@ -3,6 +3,7 @@ package fr.coloc.api.features.product.models;
 import java.time.Instant;
 import java.util.UUID;
 
+import fr.coloc.api.features.roommate.models.RoommateEntity;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
 
@@ -14,7 +15,13 @@ public record Product(
         @Schema(description = "Quantité restante dans le lot", example = "6")
         int quantity,
 
-        @Schema(example = "2") int buyerId,
+        @Schema(
+                description = "Acheteur ; `null` s'il a quitté la coloc depuis",
+                example = "2",
+                types = {"integer", "null"})
+        @Nullable
+        Integer buyerId,
+
         Instant purchasedAt,
 
         @Schema(
@@ -29,8 +36,12 @@ public record Product(
                 entity.getId(),
                 entity.getCategory().getId(),
                 entity.getQuantity(),
-                entity.getBuyer().getId(),
+                idOf(entity.getBuyer()),
                 entity.getPurchasedAt(),
                 entity.getReceiptId());
+    }
+
+    private static @Nullable Integer idOf(@Nullable RoommateEntity buyer) {
+        return buyer != null ? buyer.getId() : null;
     }
 }

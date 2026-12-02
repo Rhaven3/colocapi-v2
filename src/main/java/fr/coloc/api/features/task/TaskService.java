@@ -3,6 +3,7 @@ package fr.coloc.api.features.task;
 import java.util.List;
 
 import fr.coloc.api.common.error.NotFoundException;
+import fr.coloc.api.features.roommate.RoommateLeavingEvent;
 import fr.coloc.api.features.roommate.RoommateService;
 import fr.coloc.api.features.task.models.Recurrence;
 import fr.coloc.api.features.task.models.Task;
@@ -10,6 +11,7 @@ import fr.coloc.api.features.task.models.TaskEntity;
 import fr.coloc.api.features.task.models.UpdateTaskRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -92,6 +94,29 @@ public class TaskService {
             task.setDone(false);
             task.assignTo(roommateService.getReference(next));
             log.info("Tâche n°{} réinitialisée et assignée au colocataire n°{}", task.getId(), next);
+        }
+    }
+
+    /**
+     * Départ d'un colocataire : ses tâches passent au colocataire suivant dans l'ordre de rotation.
+     *
+     * @throws LastRoommateWithTasksException s'il est le dernier et que des tâches lui sont assignées (422)
+     */
+    @EventListener
+    @Transactional
+    public void onRoommateLeaving(RoommateLeavingEvent event) {
+        int leaving = event.roommateId();
+        List<TaskEntity> tasks = repository.findByAssigneeId(leaving);
+        if (tasks.isEmpty()) {
+            return;
+        }
+        int next = nextAssignee(leaving, roommateService.findAllIds());
+        if (next == leaving) {
+            throw new LastRoommateWithTasksException(leaving);
+        }
+        for (TaskEntity task : tasks) {
+            task.assignTo(roommateService.getReference(next));
+            log.info("Tâche n°{} réassignée au colocataire n°{} (départ du n°{})", task.getId(), next, leaving);
         }
     }
 
