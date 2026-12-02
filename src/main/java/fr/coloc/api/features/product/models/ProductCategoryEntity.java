@@ -29,6 +29,18 @@ public class ProductCategoryEntity extends AssignedIdEntity<Integer> {
         return stock < threshold;
     }
 
+    public void rename(String name) {
+        this.name = name;
+    }
+
+    public void changeUnit(String unit) {
+        this.unit = unit;
+    }
+
+    public void changeThreshold(int threshold) {
+        this.threshold = threshold;
+    }
+
     @Override
     public Integer getId() {
         return id;

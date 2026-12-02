@@ -1,5 +1,7 @@
 package fr.coloc.api.features.roommate.models;
 
+import static fr.coloc.api.common.web.Patterns.NOT_BLANK;
+
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -14,9 +16,6 @@ import org.jspecify.annotations.Nullable;
  */
 @Schema(name = "UpdateRoommate", description = "Seuls les champs envoyés sont modifiés")
 public final class UpdateRoommateRequest {
-
-    /** Au moins un caractère non blanc ({@code @NotBlank} refuserait aussi un champ absent). */
-    private static final String NOT_BLANK = ".*\\S.*";
 
     @Size(max = 100)
     @Pattern(regexp = NOT_BLANK, message = "ne doit pas être vide")

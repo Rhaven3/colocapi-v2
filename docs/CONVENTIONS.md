@@ -98,7 +98,7 @@ TypeScript généré pour le frontend. Ce qui ne sort pas des services porte un 
 - Pagination : `page` / `size` en paramètres, réponse `PageResponse` (`content` + `page`).
 - Erreurs : Problem Details (RFC 9457) avec `type = urn:coloc:problem:<code>` (code en kebab-case :
   `validation`, `not-found`, `unknown-reference`, `insufficient-stock`, `task-not-done`, `unauthorized`,
-  `last-roommate-with-tasks`). Les erreurs
+  `last-roommate-with-tasks`, `category-not-empty`). Les erreurs
   de validation listent les champs en défaut dans `errors`.
 - Codes : 400 corps invalide, 401 route d'administration sans identifiants valides, 404 ressource de l'URL
   introuvable, 422 référence inconnue dans le corps ou règle métier non respectée.

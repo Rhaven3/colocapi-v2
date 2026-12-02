@@ -7,9 +7,11 @@ import java.util.stream.Collectors;
 import fr.coloc.api.common.error.NotFoundException;
 import fr.coloc.api.common.error.UnknownReferenceException;
 import fr.coloc.api.features.product.models.Consumption;
+import fr.coloc.api.features.product.models.CreateProductCategoryRequest;
 import fr.coloc.api.features.product.models.ProductCategory;
 import fr.coloc.api.features.product.models.ProductCategoryEntity;
 import fr.coloc.api.features.product.models.ProductEntity;
+import fr.coloc.api.features.product.models.UpdateProductCategoryRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +39,48 @@ public class ProductCategoryService {
 
     public ProductCategory findById(int id) {
         return ProductCategory.of(getCategory(id), productRepository.stockOf(id));
+    }
+
+    /** Nouvelle catégorie, sans stock. */
+    @Transactional
+    public ProductCategory create(CreateProductCategoryRequest request) {
+        ProductCategoryEntity category = new ProductCategoryEntity(
+                categoryRepository.findNextId(), request.name(), request.unit(), request.threshold());
+        return ProductCategory.of(categoryRepository.save(category), 0);
+    }
+
+    /** Applique un JSON Merge Patch : seuls les champs présents dans la requête sont modifiés. */
+    @Transactional
+    public ProductCategory update(int id, UpdateProductCategoryRequest request) {
+        ProductCategoryEntity category = getCategory(id);
+        String name = request.getName();
+        if (name != null) {
+            category.rename(name);
+        }
+        String unit = request.getUnit();
+        if (unit != null) {
+            category.changeUnit(unit);
+        }
+        Integer threshold = request.getThreshold();
+        if (threshold != null) {
+            category.changeThreshold(threshold);
+        }
+        return ProductCategory.of(category, productRepository.stockOf(id));
+    }
+
+    /**
+     * Supprime une catégorie sans stock.
+     *
+     * @throws CategoryNotEmptyException s'il lui reste des lots (422)
+     */
+    @Transactional
+    public void delete(int id) {
+        ProductCategoryEntity category = getCategory(id);
+        long stock = productRepository.stockOf(id);
+        if (stock > 0) {
+            throw new CategoryNotEmptyException(id, stock);
+        }
+        categoryRepository.delete(category);
     }
 
     /**

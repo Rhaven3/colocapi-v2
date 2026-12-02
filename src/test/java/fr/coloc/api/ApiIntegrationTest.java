@@ -235,6 +235,94 @@ class ApiIntegrationTest {
     }
 
     @Nested
+    class ProductCategories {
+
+        static final String NEW_CATEGORY = """
+                {"name": "Éponges", "unit": "éponges", "threshold": 3}""";
+
+        @Test
+        void managementRequiresAdmin() throws Exception {
+            mvc.perform(post("/api/product-categories")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(NEW_CATEGORY))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(patch("/api/product-categories/1")
+                            .contentType("application/merge-patch+json")
+                            .content("{\"threshold\":20}"))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(delete("/api/product-categories/1")).andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        void createAssignsNextIdWithEmptyStock() throws Exception {
+            var response = mvc.perform(post("/api/product-categories")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(NEW_CATEGORY))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.id").value(11))
+                    .andExpect(jsonPath("$.name").value("Éponges"))
+                    .andExpect(jsonPath("$.stock").value(0))
+                    .andExpect(jsonPath("$.lowStock").value(true))
+                    .andReturn()
+                    .getResponse();
+            assertThat(response.getHeader("Location")).endsWith("/api/product-categories/11");
+
+            mvc.perform(get("/api/product-categories/11"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.unit").value("éponges"))
+                    .andExpect(jsonPath("$.threshold").value(3));
+        }
+
+        @Test
+        void createRejectsNegativeThreshold() throws Exception {
+            mvc.perform(post("/api/product-categories")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"Éponges\",\"unit\":\"éponges\",\"threshold\":-1}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.type").value("urn:coloc:problem:validation"))
+                    .andExpect(jsonPath("$.errors[0].field").value("threshold"));
+        }
+
+        @Test
+        void updateThresholdRecomputesLowStock() throws Exception {
+            buy(1, 5, 1, 300);
+            mvc.perform(get("/api/product-categories/1"))
+                    .andExpect(jsonPath("$.lowStock").value(true));
+
+            mvc.perform(patch("/api/product-categories/1")
+                            .with(admin())
+                            .contentType("application/merge-patch+json")
+                            .content("{\"threshold\":4}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.name").value("Papier toilette"))
+                    .andExpect(jsonPath("$.threshold").value(4))
+                    .andExpect(jsonPath("$.stock").value(5))
+                    .andExpect(jsonPath("$.lowStock").value(false));
+        }
+
+        @Test
+        void deleteRemovesAnEmptyCategory() throws Exception {
+            mvc.perform(delete("/api/product-categories/1").with(admin())).andExpect(status().isNoContent());
+            mvc.perform(get("/api/product-categories/1")).andExpect(status().isNotFound());
+            mvc.perform(delete("/api/product-categories/1").with(admin())).andExpect(status().isNotFound());
+        }
+
+        @Test
+        void deleteIsRejectedWhileStockRemains() throws Exception {
+            buy(1, 5, 1, 300);
+
+            mvc.perform(delete("/api/product-categories/1").with(admin()))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.type").value("urn:coloc:problem:category-not-empty"));
+            mvc.perform(get("/api/product-categories/1"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.stock").value(5));
+        }
+    }
+
+    @Nested
     class Products {
 
         @Test
