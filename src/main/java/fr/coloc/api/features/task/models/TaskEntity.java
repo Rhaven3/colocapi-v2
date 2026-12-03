@@ -61,6 +61,20 @@ public class TaskEntity extends AssignedIdEntity<Integer> {
         this.assignee = roommate;
     }
 
+    /** Remplace la définition de la tâche ; son état {@code done} est conservé. */
+    public void redefine(
+            String name,
+            String description,
+            Recurrence recurrence,
+            @Nullable Integer preferredDayOfWeek,
+            RoommateEntity assignee) {
+        this.name = name;
+        this.description = description;
+        this.recurrence = recurrence;
+        this.preferredDayOfWeek = preferredDayOfWeek;
+        this.assignee = assignee;
+    }
+
     @Override
     public Integer getId() {
         return id;

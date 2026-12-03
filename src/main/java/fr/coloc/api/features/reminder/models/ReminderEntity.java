@@ -21,6 +21,10 @@ public class ReminderEntity extends AssignedIdEntity<Integer> {
         this.text = text;
     }
 
+    public void changeText(String text) {
+        this.text = text;
+    }
+
     @Override
     public Integer getId() {
         return id;

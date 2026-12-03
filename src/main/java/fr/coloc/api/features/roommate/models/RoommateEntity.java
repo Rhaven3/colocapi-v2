@@ -25,6 +25,18 @@ public class RoommateEntity extends AssignedIdEntity<Integer> {
         this.color = color;
     }
 
+    public void rename(String name) {
+        this.name = name;
+    }
+
+    public void changeInitial(String initial) {
+        this.initial = initial;
+    }
+
+    public void changeColor(String color) {
+        this.color = color;
+    }
+
     @Override
     public Integer getId() {
         return id;

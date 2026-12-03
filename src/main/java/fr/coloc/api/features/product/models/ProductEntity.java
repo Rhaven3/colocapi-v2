@@ -27,9 +27,10 @@ public class ProductEntity extends AssignedIdEntity<UUID> {
 
     private int quantity;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    /** {@code null} si l'acheteur a quitté la coloc depuis. */
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "buyer_id")
-    private RoommateEntity buyer;
+    private @Nullable RoommateEntity buyer;
 
     private Instant purchasedAt;
     private @Nullable UUID receiptId;
@@ -62,6 +63,21 @@ public class ProductEntity extends AssignedIdEntity<UUID> {
         return taken;
     }
 
+    /** Correction : le lot appartient à une autre catégorie. */
+    public void moveTo(ProductCategoryEntity category) {
+        this.category = category;
+    }
+
+    /** Correction de l'acheteur, reprise du ticket de l'achat. */
+    public void changeBuyer(RoommateEntity buyer) {
+        this.buyer = buyer;
+    }
+
+    /** Correction de la quantité restante (au moins 1 : un lot vide se supprime). */
+    public void changeQuantity(int quantity) {
+        this.quantity = quantity;
+    }
+
     public boolean isEmpty() {
         return quantity == 0;
     }
@@ -79,7 +95,7 @@ public class ProductEntity extends AssignedIdEntity<UUID> {
         return quantity;
     }
 
-    public RoommateEntity getBuyer() {
+    public @Nullable RoommateEntity getBuyer() {
         return buyer;
     }
 

@@ -31,6 +31,10 @@ src/main/java/fr/coloc/api
 
 - Une feature n'accède à une autre que par son **service** (ex. `ProductService` appelle
   `RoommateService.getReference`), jamais par son repository.
+- Quand l'appel irait à contre-sens des dépendances (la feature référencée doit prévenir celles qui la
+  référencent), elle publie un **événement** synchrone, traité dans la même transaction
+  (ex. `RoommateLeavingEvent`, écouté par `TaskService` pour réassigner les tâches ; `ReceiptCancelledEvent`,
+  écouté par `ProductService` pour supprimer le lot d'un achat annulé).
 - Les tests suivent le même package que la classe testée (`fr.coloc.api.features.task.TaskRotationTest`).
 
 ## Nommage
@@ -73,7 +77,7 @@ TypeScript généré pour le frontend. Ce qui ne sort pas des services porte un 
 
 ### Entités (`*Entity`)
 - Héritent de `AssignedIdEntity` : l'identifiant est attribué par l'application (UUID généré en Java, ou
-  entier repris des données existantes), jamais par la base.
+  entier repris des données existantes ; un nouvel entier vaut le plus grand existant + 1), jamais par la base.
 - Constructeur sans argument `protected` (pour JPA) + constructeur complet `public`.
 - Pas de setters génériques : seules des méthodes d'intention modifient l'état (`take`, `assignTo`, `setDone`).
 - Associations en `FetchType.LAZY`, `optional = false` quand la colonne est `not null`.
@@ -94,7 +98,8 @@ TypeScript généré pour le frontend. Ce qui ne sort pas des services porte un 
 - Modification : `PATCH` en JSON Merge Patch (`application/merge-patch+json`, `application/json` accepté).
 - Pagination : `page` / `size` en paramètres, réponse `PageResponse` (`content` + `page`).
 - Erreurs : Problem Details (RFC 9457) avec `type = urn:coloc:problem:<code>` (code en kebab-case :
-  `validation`, `not-found`, `unknown-reference`, `insufficient-stock`, `task-not-done`, `unauthorized`). Les erreurs
+  `validation`, `not-found`, `unknown-reference`, `insufficient-stock`, `task-not-done`, `unauthorized`,
+  `last-roommate-with-tasks`, `category-not-empty`). Les erreurs
   de validation listent les champs en défaut dans `errors`.
 - Codes : 400 corps invalide, 401 route d'administration sans identifiants valides, 404 ressource de l'URL
   introuvable, 422 référence inconnue dans le corps ou règle métier non respectée.

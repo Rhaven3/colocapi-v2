@@ -2,9 +2,12 @@ package fr.coloc.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -28,13 +31,16 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest
+@SpringBootTest(properties = "coloc.admin-password=" + ApiIntegrationTest.ADMIN_PASSWORD)
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class ApiIntegrationTest {
+
+    static final String ADMIN_PASSWORD = "mot-de-passe-de-test";
 
     @Autowired
     MockMvc mvc;
@@ -75,6 +81,11 @@ class ApiIntegrationTest {
         return jsonMapper.readTree(body);
     }
 
+    /** Identifiants du compte admin, pour les routes {@code @AdminOnly}. */
+    static RequestPostProcessor admin() {
+        return httpBasic("admin", ADMIN_PASSWORD);
+    }
+
     @Test
     void clockUsesTheColocTimeZoneRatherThanTheJvmOne() {
         assertThat(clock.getZone()).isEqualTo(ZoneId.of("Europe/Paris"));
@@ -105,6 +116,210 @@ class ApiIntegrationTest {
                     .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                     .andExpect(jsonPath("$.type").value("urn:coloc:problem:not-found"))
                     .andExpect(jsonPath("$.status").value(404));
+        }
+
+        @Test
+        void createRequiresAdmin() throws Exception {
+            mvc.perform(post("/api/roommates")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"Milo\",\"initial\":\"M\",\"color\":\"milo\"}"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.type").value("urn:coloc:problem:unauthorized"));
+        }
+
+        @Test
+        void createAssignsNextIdAfterTheHighest() throws Exception {
+            var response = mvc.perform(post("/api/roommates")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"Milo\",\"initial\":\"M\",\"color\":\"milo\"}"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.id").value(4))
+                    .andExpect(jsonPath("$.name").value("Milo"))
+                    .andReturn()
+                    .getResponse();
+            assertThat(response.getHeader("Location")).endsWith("/api/roommates/4");
+
+            mvc.perform(get("/api/roommates/4"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.initial").value("M"))
+                    .andExpect(jsonPath("$.color").value("milo"));
+        }
+
+        @Test
+        void createRejectsBlankFields() throws Exception {
+            mvc.perform(post("/api/roommates")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"\",\"initial\":\"M\",\"color\":\"milo\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.type").value("urn:coloc:problem:validation"))
+                    .andExpect(jsonPath("$.errors[0].field").value("name"));
+        }
+
+        @Test
+        void updateRequiresAdmin() throws Exception {
+            mvc.perform(patch("/api/roommates/2")
+                            .contentType("application/merge-patch+json")
+                            .content("{\"name\":\"Novella\"}"))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        void updateChangesOnlyTheGivenFields() throws Exception {
+            mvc.perform(patch("/api/roommates/2")
+                            .with(admin())
+                            .contentType("application/merge-patch+json")
+                            .content("{\"name\":\"Novella\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.name").value("Novella"))
+                    .andExpect(jsonPath("$.initial").value("N"))
+                    .andExpect(jsonPath("$.color").value("nova"));
+            mvc.perform(get("/api/roommates/2")).andExpect(jsonPath("$.name").value("Novella"));
+        }
+
+        @Test
+        void deleteRequiresAdmin() throws Exception {
+            mvc.perform(delete("/api/roommates/2")).andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        void deleteRemovesTheRoommate() throws Exception {
+            mvc.perform(post("/api/roommates")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"Milo\",\"initial\":\"M\",\"color\":\"milo\"}"))
+                    .andExpect(status().isCreated());
+
+            mvc.perform(delete("/api/roommates/4").with(admin())).andExpect(status().isNoContent());
+            mvc.perform(get("/api/roommates/4")).andExpect(status().isNotFound());
+            mvc.perform(delete("/api/roommates/4").with(admin())).andExpect(status().isNotFound());
+        }
+
+        @Test
+        void deleteHandsTheirTasksToTheNextRoommateInRotation() throws Exception {
+            mvc.perform(get("/api/tasks/10")).andExpect(jsonPath("$.assigneeId").value(2));
+
+            mvc.perform(delete("/api/roommates/2").with(admin())).andExpect(status().isNoContent());
+
+            mvc.perform(get("/api/tasks/10")).andExpect(jsonPath("$.assigneeId").value(3));
+        }
+
+        @Test
+        void deleteKeepsTheirPurchasesWithoutBuyer() throws Exception {
+            JsonNode product = buy(3, 6, 2, 499);
+            String productId = product.get("id").asString();
+            String receiptId = product.get("receiptId").asString();
+
+            mvc.perform(delete("/api/roommates/2").with(admin())).andExpect(status().isNoContent());
+
+            mvc.perform(get("/api/products/" + productId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.quantity").value(6))
+                    .andExpect(jsonPath("$.buyerId").isEmpty());
+            mvc.perform(get("/api/receipts/" + receiptId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.priceCents").value(499))
+                    .andExpect(jsonPath("$.roommateId").isEmpty());
+        }
+
+        @Test
+        void lastRoommateCannotLeaveWhileTasksRemain() throws Exception {
+            mvc.perform(delete("/api/roommates/1").with(admin())).andExpect(status().isNoContent());
+            mvc.perform(delete("/api/roommates/2").with(admin())).andExpect(status().isNoContent());
+
+            mvc.perform(delete("/api/roommates/3").with(admin()))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.type").value("urn:coloc:problem:last-roommate-with-tasks"));
+            mvc.perform(get("/api/roommates/3")).andExpect(status().isOk());
+        }
+    }
+
+    @Nested
+    class ProductCategories {
+
+        static final String NEW_CATEGORY = """
+                {"name": "Éponges", "unit": "éponges", "threshold": 3}""";
+
+        @Test
+        void managementRequiresAdmin() throws Exception {
+            mvc.perform(post("/api/product-categories")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(NEW_CATEGORY))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(patch("/api/product-categories/1")
+                            .contentType("application/merge-patch+json")
+                            .content("{\"threshold\":20}"))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(delete("/api/product-categories/1")).andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        void createAssignsNextIdWithEmptyStock() throws Exception {
+            var response = mvc.perform(post("/api/product-categories")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(NEW_CATEGORY))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.id").value(11))
+                    .andExpect(jsonPath("$.name").value("Éponges"))
+                    .andExpect(jsonPath("$.stock").value(0))
+                    .andExpect(jsonPath("$.lowStock").value(true))
+                    .andReturn()
+                    .getResponse();
+            assertThat(response.getHeader("Location")).endsWith("/api/product-categories/11");
+
+            mvc.perform(get("/api/product-categories/11"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.unit").value("éponges"))
+                    .andExpect(jsonPath("$.threshold").value(3));
+        }
+
+        @Test
+        void createRejectsNegativeThreshold() throws Exception {
+            mvc.perform(post("/api/product-categories")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"Éponges\",\"unit\":\"éponges\",\"threshold\":-1}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.type").value("urn:coloc:problem:validation"))
+                    .andExpect(jsonPath("$.errors[0].field").value("threshold"));
+        }
+
+        @Test
+        void updateThresholdRecomputesLowStock() throws Exception {
+            buy(1, 5, 1, 300);
+            mvc.perform(get("/api/product-categories/1"))
+                    .andExpect(jsonPath("$.lowStock").value(true));
+
+            mvc.perform(patch("/api/product-categories/1")
+                            .with(admin())
+                            .contentType("application/merge-patch+json")
+                            .content("{\"threshold\":4}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.name").value("Papier toilette"))
+                    .andExpect(jsonPath("$.threshold").value(4))
+                    .andExpect(jsonPath("$.stock").value(5))
+                    .andExpect(jsonPath("$.lowStock").value(false));
+        }
+
+        @Test
+        void deleteRemovesAnEmptyCategory() throws Exception {
+            mvc.perform(delete("/api/product-categories/1").with(admin())).andExpect(status().isNoContent());
+            mvc.perform(get("/api/product-categories/1")).andExpect(status().isNotFound());
+            mvc.perform(delete("/api/product-categories/1").with(admin())).andExpect(status().isNotFound());
+        }
+
+        @Test
+        void deleteIsRejectedWhileStockRemains() throws Exception {
+            buy(1, 5, 1, 300);
+
+            mvc.perform(delete("/api/product-categories/1").with(admin()))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.type").value("urn:coloc:problem:category-not-empty"));
+            mvc.perform(get("/api/product-categories/1"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.stock").value(5));
         }
     }
 
@@ -182,6 +397,55 @@ class ApiIntegrationTest {
         void malformedIdIs400() throws Exception {
             mvc.perform(get("/api/products/not-a-uuid")).andExpect(status().isBadRequest());
         }
+
+        @Test
+        void correctionRequiresAdmin() throws Exception {
+            String id = buy(3, 6, 2, 499).get("id").asString();
+
+            mvc.perform(patch("/api/products/" + id)
+                            .contentType("application/merge-patch+json")
+                            .content("{\"quantity\":4}"))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(delete("/api/products/" + id)).andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        void updateCorrectsCategoryAndQuantity() throws Exception {
+            JsonNode product = buy(3, 6, 2, 499);
+            String id = product.get("id").asString();
+
+            mvc.perform(patch("/api/products/" + id)
+                            .with(admin())
+                            .contentType("application/merge-patch+json")
+                            .content("{\"categoryId\":2,\"quantity\":4}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.categoryId").value(2))
+                    .andExpect(jsonPath("$.quantity").value(4))
+                    .andExpect(jsonPath("$.buyerId").value(2));
+
+            mvc.perform(get("/api/product-categories/3"))
+                    .andExpect(jsonPath("$.stock").value(0));
+            mvc.perform(get("/api/product-categories/2"))
+                    .andExpect(jsonPath("$.stock").value(4));
+            mvc.perform(get("/api/receipts/" + product.get("receiptId").asString()))
+                    .andExpect(jsonPath("$.priceCents").value(499));
+        }
+
+        @Test
+        void deleteRemovesTheLotButKeepsTheReceipt() throws Exception {
+            JsonNode product = buy(3, 6, 2, 499);
+            String id = product.get("id").asString();
+
+            mvc.perform(delete("/api/products/" + id).with(admin())).andExpect(status().isNoContent());
+
+            mvc.perform(get("/api/products/" + id)).andExpect(status().isNotFound());
+            mvc.perform(get("/api/product-categories/3"))
+                    .andExpect(jsonPath("$.stock").value(0));
+            mvc.perform(get("/api/receipts/" + product.get("receiptId").asString()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.priceCents").value(499));
+            mvc.perform(delete("/api/products/" + id).with(admin())).andExpect(status().isNotFound());
+        }
     }
 
     @Nested
@@ -249,6 +513,79 @@ class ApiIntegrationTest {
     class Receipts {
 
         @Test
+        void correctionRequiresAdmin() throws Exception {
+            String receiptId = buy(3, 6, 2, 499).get("receiptId").asString();
+
+            mvc.perform(patch("/api/receipts/" + receiptId)
+                            .contentType("application/merge-patch+json")
+                            .content("{\"priceCents\":450}"))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(delete("/api/receipts/" + receiptId)).andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        void updateCorrectsThePrice() throws Exception {
+            String receiptId = buy(3, 6, 2, 499).get("receiptId").asString();
+
+            mvc.perform(patch("/api/receipts/" + receiptId)
+                            .with(admin())
+                            .contentType("application/merge-patch+json")
+                            .content("{\"priceCents\":450}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.priceCents").value(450))
+                    .andExpect(jsonPath("$.roommateId").value(2));
+            mvc.perform(get("/api/receipts/" + receiptId))
+                    .andExpect(jsonPath("$.priceCents").value(450));
+        }
+
+        @Test
+        void updateBuyerAlsoCorrectsTheLotInStock() throws Exception {
+            JsonNode product = buy(3, 6, 2, 499);
+            String receiptId = product.get("receiptId").asString();
+
+            mvc.perform(patch("/api/receipts/" + receiptId)
+                            .with(admin())
+                            .contentType("application/merge-patch+json")
+                            .content("{\"roommateId\":1}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.roommateId").value(1))
+                    .andExpect(jsonPath("$.priceCents").value(499));
+            mvc.perform(get("/api/products/" + product.get("id").asString()))
+                    .andExpect(jsonPath("$.buyerId").value(1));
+        }
+
+        @Test
+        void deleteCancelsThePurchaseWithItsLot() throws Exception {
+            JsonNode product = buy(3, 6, 2, 499);
+            String receiptId = product.get("receiptId").asString();
+
+            mvc.perform(delete("/api/receipts/" + receiptId).with(admin())).andExpect(status().isNoContent());
+
+            mvc.perform(get("/api/receipts/" + receiptId)).andExpect(status().isNotFound());
+            mvc.perform(get("/api/products/" + product.get("id").asString())).andExpect(status().isNotFound());
+            mvc.perform(get("/api/product-categories/3"))
+                    .andExpect(jsonPath("$.stock").value(0));
+            mvc.perform(delete("/api/receipts/" + receiptId).with(admin())).andExpect(status().isNotFound());
+        }
+
+        @Test
+        void receiptOfAConsumedLotCanStillBeCorrectedAndCancelled() throws Exception {
+            String receiptId = buy(3, 6, 2, 499).get("receiptId").asString();
+            mvc.perform(post("/api/product-categories/3/consumptions")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"quantity\":6}"))
+                    .andExpect(status().isCreated());
+
+            mvc.perform(patch("/api/receipts/" + receiptId)
+                            .with(admin())
+                            .contentType("application/merge-patch+json")
+                            .content("{\"roommateId\":1}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.roommateId").value(1));
+            mvc.perform(delete("/api/receipts/" + receiptId).with(admin())).andExpect(status().isNoContent());
+        }
+
+        @Test
         void pagedNewestFirstAndFiltered() throws Exception {
             buy(1, 1, 1, 100);
             buy(2, 1, 2, 200);
@@ -284,6 +621,101 @@ class ApiIntegrationTest {
 
     @Nested
     class Tasks {
+
+        static final String NEW_TASK = """
+                {"name": "Plantes", "description": "Arroser le salon", "recurrence": "WEEKLY",
+                 "preferredDayOfWeek": 6, "assigneeId": 3}""";
+
+        @Test
+        void managementRequiresAdmin() throws Exception {
+            mvc.perform(post("/api/tasks")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(NEW_TASK))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(put("/api/tasks/10")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(NEW_TASK))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(delete("/api/tasks/10")).andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        void createAssignsNextIdAndIsNotDone() throws Exception {
+            var response = mvc.perform(post("/api/tasks")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(NEW_TASK))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.id").value(11))
+                    .andExpect(jsonPath("$.name").value("Plantes"))
+                    .andExpect(jsonPath("$.recurrence").value("WEEKLY"))
+                    .andExpect(jsonPath("$.preferredDayOfWeek").value(6))
+                    .andExpect(jsonPath("$.assigneeId").value(3))
+                    .andExpect(jsonPath("$.done").value(false))
+                    .andReturn()
+                    .getResponse();
+            assertThat(response.getHeader("Location")).endsWith("/api/tasks/11");
+
+            mvc.perform(post("/api/tasks")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"Vitres\",\"recurrence\":\"MONTHLY\",\"assigneeId\":1}"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.id").value(12))
+                    .andExpect(jsonPath("$.description").value(""))
+                    .andExpect(jsonPath("$.preferredDayOfWeek").isEmpty());
+        }
+
+        @Test
+        void replaceOverwritesTheDefinitionButKeepsDone() throws Exception {
+            mvc.perform(patch("/api/tasks/10")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"done\":true}"))
+                    .andExpect(status().isOk());
+
+            mvc.perform(put("/api/tasks/10")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"name": "Salle de bain", "recurrence": "BIWEEKLY", "assigneeId": 1}"""))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(10))
+                    .andExpect(jsonPath("$.name").value("Salle de bain"))
+                    .andExpect(jsonPath("$.description").value(""))
+                    .andExpect(jsonPath("$.recurrence").value("BIWEEKLY"))
+                    .andExpect(jsonPath("$.preferredDayOfWeek").isEmpty())
+                    .andExpect(jsonPath("$.assigneeId").value(1))
+                    .andExpect(jsonPath("$.done").value(true));
+            mvc.perform(get("/api/tasks/10")).andExpect(jsonPath("$.name").value("Salle de bain"));
+        }
+
+        @Test
+        void definitionErrors() throws Exception {
+            mvc.perform(put("/api/tasks/999")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(NEW_TASK))
+                    .andExpect(status().isNotFound());
+            mvc.perform(post("/api/tasks")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(NEW_TASK.replace("\"assigneeId\": 3", "\"assigneeId\": 99")))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.type").value("urn:coloc:problem:unknown-reference"));
+            mvc.perform(post("/api/tasks")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(NEW_TASK.replace("\"preferredDayOfWeek\": 6", "\"preferredDayOfWeek\": 8")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("preferredDayOfWeek"));
+        }
+
+        @Test
+        void deleteRemovesTheTask() throws Exception {
+            mvc.perform(delete("/api/tasks/10").with(admin())).andExpect(status().isNoContent());
+            mvc.perform(get("/api/tasks/10")).andExpect(status().isNotFound());
+            mvc.perform(delete("/api/tasks/10").with(admin())).andExpect(status().isNotFound());
+        }
 
         @Test
         void listUsesNewFormat() throws Exception {
@@ -401,12 +833,83 @@ class ApiIntegrationTest {
         }
     }
 
-    @Test
-    void reminders() throws Exception {
-        mvc.perform(get("/api/reminders"))
-                .andExpect(jsonPath("$", hasSize(6)))
-                .andExpect(jsonPath("$[0].id").value(1))
-                .andExpect(jsonPath("$[0].text").isString());
+    @Nested
+    class Reminders {
+
+        @Test
+        void reminders() throws Exception {
+            mvc.perform(get("/api/reminders"))
+                    .andExpect(jsonPath("$", hasSize(6)))
+                    .andExpect(jsonPath("$[0].id").value(1))
+                    .andExpect(jsonPath("$[0].text").isString());
+        }
+
+        @Test
+        void managementRequiresAdmin() throws Exception {
+            mvc.perform(post("/api/reminders")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"text\":\"Sortir le compost\"}"))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(patch("/api/reminders/1")
+                            .contentType("application/merge-patch+json")
+                            .content("{\"text\":\"Sortir le compost\"}"))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(delete("/api/reminders/1")).andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        void createAssignsNextIdAndIsReadable() throws Exception {
+            var response = mvc.perform(post("/api/reminders")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"text\":\"Sortir le compost\"}"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.id").value(7))
+                    .andExpect(jsonPath("$.text").value("Sortir le compost"))
+                    .andReturn()
+                    .getResponse();
+            assertThat(response.getHeader("Location")).endsWith("/api/reminders/7");
+
+            mvc.perform(get("/api/reminders/7"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.text").value("Sortir le compost"));
+            mvc.perform(get("/api/reminders/99")).andExpect(status().isNotFound());
+        }
+
+        @Test
+        void updateChangesTheText() throws Exception {
+            mvc.perform(patch("/api/reminders/1")
+                            .with(admin())
+                            .contentType("application/merge-patch+json")
+                            .content("{\"text\":\"Sortir le compost\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(1))
+                    .andExpect(jsonPath("$.text").value("Sortir le compost"));
+            mvc.perform(get("/api/reminders/1")).andExpect(jsonPath("$.text").value("Sortir le compost"));
+        }
+
+        @Test
+        void deleteRemovesTheReminder() throws Exception {
+            mvc.perform(delete("/api/reminders/1").with(admin())).andExpect(status().isNoContent());
+            mvc.perform(get("/api/reminders/1")).andExpect(status().isNotFound());
+            mvc.perform(delete("/api/reminders/1").with(admin())).andExpect(status().isNotFound());
+        }
+
+        @Test
+        void textCannotBeBlankOrNull() throws Exception {
+            mvc.perform(post("/api/reminders")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"text\":\"  \"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("text"));
+            mvc.perform(patch("/api/reminders/1")
+                            .with(admin())
+                            .contentType("application/merge-patch+json")
+                            .content("{\"text\":null}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("text"));
+        }
     }
 
     /** Vérifie la doc OpenAPI et l'exporte dans target/openapi.json (pour générer les types du frontend). */

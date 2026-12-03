@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import org.jspecify.annotations.Nullable;
 
 @Entity
 @Table(name = "receipt")
@@ -21,9 +22,10 @@ public class ReceiptEntity extends AssignedIdEntity<UUID> {
     /** Pas d'association : le lot peut avoir été consommé (et supprimé) depuis l'achat. */
     private UUID productId;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    /** {@code null} si l'acheteur a quitté la coloc depuis. */
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "roommate_id")
-    private RoommateEntity roommate;
+    private @Nullable RoommateEntity roommate;
 
     private int priceCents;
     private Instant purchasedAt;
@@ -38,6 +40,14 @@ public class ReceiptEntity extends AssignedIdEntity<UUID> {
         this.purchasedAt = purchasedAt;
     }
 
+    public void changePrice(int priceCents) {
+        this.priceCents = priceCents;
+    }
+
+    public void changeRoommate(RoommateEntity roommate) {
+        this.roommate = roommate;
+    }
+
     @Override
     public UUID getId() {
         return id;
@@ -47,7 +57,7 @@ public class ReceiptEntity extends AssignedIdEntity<UUID> {
         return productId;
     }
 
-    public RoommateEntity getRoommate() {
+    public @Nullable RoommateEntity getRoommate() {
         return roommate;
     }
 

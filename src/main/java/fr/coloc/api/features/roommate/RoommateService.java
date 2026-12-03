@@ -4,8 +4,11 @@ import java.util.List;
 
 import fr.coloc.api.common.error.NotFoundException;
 import fr.coloc.api.common.error.UnknownReferenceException;
+import fr.coloc.api.features.roommate.models.CreateRoommateRequest;
 import fr.coloc.api.features.roommate.models.Roommate;
 import fr.coloc.api.features.roommate.models.RoommateEntity;
+import fr.coloc.api.features.roommate.models.UpdateRoommateRequest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,9 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class RoommateService {
 
     private final RoommateRepository repository;
+    private final ApplicationEventPublisher events;
 
-    public RoommateService(RoommateRepository repository) {
+    public RoommateService(RoommateRepository repository, ApplicationEventPublisher events) {
         this.repository = repository;
+        this.events = events;
     }
 
     public List<Roommate> findAll() {
@@ -25,10 +30,41 @@ public class RoommateService {
     }
 
     public Roommate findById(int id) {
-        return repository
-                .findById(id)
-                .map(Roommate::from)
-                .orElseThrow(() -> new NotFoundException("Colocataire n°" + id + " introuvable"));
+        return Roommate.from(getRoommate(id));
+    }
+
+    @Transactional
+    public Roommate create(CreateRoommateRequest request) {
+        RoommateEntity roommate =
+                new RoommateEntity(repository.findNextId(), request.name(), request.initial(), request.color());
+        return Roommate.from(repository.save(roommate));
+    }
+
+    /** Applique un JSON Merge Patch : seuls les champs présents dans la requête sont modifiés. */
+    @Transactional
+    public Roommate update(int id, UpdateRoommateRequest request) {
+        RoommateEntity roommate = getRoommate(id);
+        String name = request.getName();
+        if (name != null) {
+            roommate.rename(name);
+        }
+        String initial = request.getInitial();
+        if (initial != null) {
+            roommate.changeInitial(initial);
+        }
+        String color = request.getColor();
+        if (color != null) {
+            roommate.changeColor(color);
+        }
+        return Roommate.from(roommate);
+    }
+
+    /** Départ définitif d'un colocataire : les autres features sont prévenues par un {@link RoommateLeavingEvent}. */
+    @Transactional
+    public void delete(int id) {
+        RoommateEntity roommate = getRoommate(id);
+        events.publishEvent(new RoommateLeavingEvent(id));
+        repository.delete(roommate);
     }
 
     /** Identifiants des colocataires, triés (ordre de rotation des tâches). */
@@ -48,5 +84,9 @@ public class RoommateService {
             throw new UnknownReferenceException("Le colocataire n°" + id + " n'existe pas");
         }
         return repository.getReferenceById(id);
+    }
+
+    private RoommateEntity getRoommate(int id) {
+        return repository.findById(id).orElseThrow(() -> new NotFoundException("Colocataire n°" + id + " introuvable"));
     }
 }

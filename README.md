@@ -27,21 +27,31 @@ npx openapi-typescript ../colocapi-v2/target/openapi.json -o src/api/schema.d.ts
 - création : `201 Created` + en-tête `Location` + ressource créée ;
 - modification : `PATCH` en JSON Merge Patch (seuls les champs envoyés sont modifiés) ;
 - erreurs : Problem Details (RFC 9457), `type` = `urn:coloc:problem:<code>`
-  (`validation`, `not-found`, `unknown-reference`, `insufficient-stock`, `task-not-done`).
+  (`validation`, `not-found`, `unknown-reference`, `insufficient-stock`, `task-not-done`, `unauthorized`,
+  `last-roommate-with-tasks`, `category-not-empty`) ;
+- routes d'administration (🔒) : compte `admin` en HTTP Basic, mot de passe `COLOC_ADMIN_PASSWORD`.
 
 ### Routes
 
 | Route | Description |
 |---|---|
 | `GET /api/roommates`, `GET /api/roommates/{id}` | colocataires |
+| 🔒 `POST /api/roommates`, `PATCH /api/roommates/{id}` | arrivée d'un colocataire (identifiant = plus grand + 1, fin de rotation), modification |
+| 🔒 `DELETE /api/roommates/{id}` | départ définitif : tâches passées au suivant de la rotation, lots et tickets gardés sans acheteur (`422` pour le dernier colocataire s'il reste des tâches) |
 | `GET /api/product-categories`, `GET /api/product-categories/{id}` | catégories avec `stock` et `lowStock` calculés |
+| 🔒 `POST /api/product-categories`, `PATCH /api/product-categories/{id}` | création (sans stock, identifiant = plus grand + 1), modification (`lowStock` recalculé) |
+| 🔒 `DELETE /api/product-categories/{id}` | suppression d'une catégorie sans stock (`422` sinon) |
 | `POST /api/product-categories/{id}/consumptions` | consommation de stock (`422` si stock insuffisant) |
 | `GET /api/products?categoryId=`, `GET /api/products/{id}` | lots en stock |
 | `POST /api/products` | achat : crée un lot et son ticket |
-| `GET /api/receipts?roommateId=&from=&to=&page=&size=`, `GET /api/receipts/{id}` | tickets (lecture seule, paginés) |
+| 🔒 `PATCH /api/products/{id}`, `DELETE /api/products/{id}` | correction du stock d'un lot (`categoryId`, `quantity`), retrait du lot (le ticket est gardé) |
+| `GET /api/receipts?roommateId=&from=&to=&page=&size=`, `GET /api/receipts/{id}` | tickets (paginés) |
+| 🔒 `PATCH /api/receipts/{id}`, `DELETE /api/receipts/{id}` | correction de l'achat (`priceCents`, `roommateId`, acheteur repris sur le lot en stock), annulation de l'achat (ticket + lot en stock) |
 | `GET /api/tasks`, `GET /api/tasks/{id}`, `PATCH /api/tasks/{id}` | tâches (`done`, `assigneeId`) |
+| 🔒 `POST /api/tasks`, `PUT /api/tasks/{id}`, `DELETE /api/tasks/{id}` | création (non faite, identifiant = plus grand + 1), remplacement de la définition (`done` conservé), suppression |
 | `POST /api/tasks/{id}/rotation` | passe une tâche faite au colocataire suivant (`422` si non faite) |
-| `GET /api/reminders` | rappels |
+| `GET /api/reminders`, `GET /api/reminders/{id}` | rappels |
+| 🔒 `POST /api/reminders`, `PATCH /api/reminders/{id}`, `DELETE /api/reminders/{id}` | création (identifiant = plus grand + 1), modification du texte, suppression |
 
 ## Architecture
 

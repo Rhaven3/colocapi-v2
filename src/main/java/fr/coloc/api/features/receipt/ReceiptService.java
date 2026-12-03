@@ -11,8 +11,11 @@ import fr.coloc.api.common.error.NotFoundException;
 import fr.coloc.api.common.web.PageResponse;
 import fr.coloc.api.features.receipt.models.Receipt;
 import fr.coloc.api.features.receipt.models.ReceiptEntity;
+import fr.coloc.api.features.receipt.models.UpdateReceiptRequest;
+import fr.coloc.api.features.roommate.RoommateService;
 import fr.coloc.api.features.roommate.models.RoommateEntity;
 import jakarta.persistence.criteria.Predicate;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -26,10 +29,18 @@ public class ReceiptService {
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("purchasedAt"), Sort.Order.asc("id"));
 
     private final ReceiptRepository repository;
+    private final RoommateService roommateService;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    public ReceiptService(ReceiptRepository repository, Clock clock) {
+    public ReceiptService(
+            ReceiptRepository repository,
+            RoommateService roommateService,
+            ApplicationEventPublisher events,
+            Clock clock) {
         this.repository = repository;
+        this.roommateService = roommateService;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -60,10 +71,36 @@ public class ReceiptService {
     }
 
     public Receipt findById(UUID id) {
-        return repository
-                .findById(id)
-                .map(Receipt::from)
-                .orElseThrow(() -> new NotFoundException("Ticket " + id + " introuvable"));
+        return Receipt.from(getReceipt(id));
+    }
+
+    /**
+     * Corrige un achat (JSON Merge Patch : seuls les champs présents sont modifiés). Un changement d'acheteur est
+     * répercuté sur le lot encore en stock ({@link ReceiptBuyerChangedEvent}).
+     *
+     * @throws fr.coloc.api.common.error.UnknownReferenceException si le colocataire n'existe pas (422)
+     */
+    @Transactional
+    public Receipt update(UUID id, UpdateReceiptRequest request) {
+        ReceiptEntity receipt = getReceipt(id);
+        Integer priceCents = request.getPriceCents();
+        if (priceCents != null) {
+            receipt.changePrice(priceCents);
+        }
+        Integer roommateId = request.getRoommateId();
+        if (roommateId != null) {
+            receipt.changeRoommate(roommateService.getReference(roommateId));
+            events.publishEvent(new ReceiptBuyerChangedEvent(receipt.getProductId(), roommateId));
+        }
+        return Receipt.from(receipt);
+    }
+
+    /** Annule un achat : le ticket est supprimé, avec son lot s'il est encore en stock ({@link ReceiptCancelledEvent}). */
+    @Transactional
+    public void delete(UUID id) {
+        ReceiptEntity receipt = getReceipt(id);
+        events.publishEvent(new ReceiptCancelledEvent(receipt.getProductId()));
+        repository.delete(receipt);
     }
 
     /** Enregistre le ticket d'un achat (appelé uniquement lors de la création d'un produit). */
@@ -72,6 +109,10 @@ public class ReceiptService {
         ReceiptEntity receipt = new ReceiptEntity(UUID.randomUUID(), productId, buyer, priceCents, purchasedAt);
         repository.save(receipt);
         return receipt.getId();
+    }
+
+    private ReceiptEntity getReceipt(UUID id) {
+        return repository.findById(id).orElseThrow(() -> new NotFoundException("Ticket " + id + " introuvable"));
     }
 
     private Instant startOf(LocalDate date) {
