@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.TestComponent;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -28,6 +29,12 @@ class AdminOnlyTest {
 
     static final String ACCESS_CODE = "code-d-acces-de-test";
 
+    /**
+     * {@code @TestComponent} : exclu du scan des contextes complets ({@code @SpringBootTest}), sinon ses routes
+     * apparaîtraient dans l'API testée et dans la spec OpenAPI exportée. La classe englobante n'a de {@code @Test}
+     * que dans ses {@code @Nested} : Spring Boot ne la reconnaît pas comme classe de test et ne l'exclut pas seul.
+     */
+    @TestComponent
     @RestController
     static class ProbeController {
 
