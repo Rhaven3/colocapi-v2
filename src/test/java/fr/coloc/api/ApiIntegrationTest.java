@@ -958,6 +958,19 @@ class ApiIntegrationTest {
                         jsonPath("$.paths['/api/access'].post.responses['401']").exists());
     }
 
+    /**
+     * Les controllers de test ({@code ProbeController} d'{@code AdminOnlyTest} et de {@code ColocAccessTest}) ne
+     * doivent pas être ramassés par le scan du contexte complet : la spec exportée ne documenterait plus seulement
+     * l'API.
+     */
+    @Test
+    void openApiSpecDocumentsOnlyApplicationRoutes() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/probe']").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/access-probe']").doesNotExist());
+    }
+
     /** Vérifie la doc OpenAPI et l'exporte dans target/openapi.json (pour générer les types du frontend). */
     @Test
     void openApiSpecIsGeneratedAndExported() throws Exception {
