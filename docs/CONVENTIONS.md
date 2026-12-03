@@ -99,24 +99,35 @@ TypeScript généré pour le frontend. Ce qui ne sort pas des services porte un 
 - Pagination : `page` / `size` en paramètres, réponse `PageResponse` (`content` + `page`).
 - Erreurs : Problem Details (RFC 9457) avec `type = urn:coloc:problem:<code>` (code en kebab-case :
   `validation`, `not-found`, `unknown-reference`, `insufficient-stock`, `task-not-done`, `unauthorized`,
-  `last-roommate-with-tasks`, `category-not-empty`). Les erreurs
+  `invalid-access-code`, `last-roommate-with-tasks`, `category-not-empty`). Les erreurs
   de validation listent les champs en défaut dans `errors`.
-- Codes : 400 corps invalide, 401 route d'administration sans identifiants valides, 404 ressource de l'URL
+- Codes : 400 corps invalide, 401 cookie d'accès absent ou route d'administration sans identifiants valides, 404
+  ressource de l'URL
   introuvable, 422 référence inconnue dans le corps ou règle métier non respectée.
 
 ## Sécurité
 
-- L'API est **publique par défaut** : l'usage quotidien de la coloc (consulter, acheter, consommer, cocher une
-  tâche) ne demande aucune connexion.
+- Les colocataires n'ont **pas de compte** : le code d'accès partagé de la coloc (`COLOC_ACCESS_CODE`, contenu
+  dans le lien d'invitation) est échangé une fois contre le cookie `coloc_access` (`POST /api/access`). Ce cookie
+  ouvre l'usage quotidien (consulter, acheter, consommer, cocher une tâche) ; il contient une empreinte HMAC du code,
+  donc changer le code invalide tous les cookies.
+- **Toute route `/api` exige ce cookie** (ou les identifiants admin), sauf `POST /api/access` ; sans lui : `401`
+  (`urn:coloc:problem:unauthorized`, sans défi `WWW-Authenticate: Basic` pour ne pas ouvrir la fenêtre de connexion
+  du navigateur). C'est la seule règle par URL de `SecurityConfig` : elle ferme l'API par défaut, une nouvelle route
+  est donc protégée sans rien ajouter. Les routes hors `/api` (`/healthz`, Actuator, Swagger UI) restent publiques.
+- Sans code d'accès configuré, toute l'API est fermée (jamais ouverte par défaut).
 - Les routes de **gestion** (création, modification, suppression des entités, opérations de maintenance) sont
   annotées `@AdminOnly` (`fr.coloc.api.common.security`), sur la méthode du controller ou sur la classe.
-  Elles sont réservées au compte `admin` en HTTP Basic (mot de passe `COLOC_ADMIN_PASSWORD`) ; sans identifiants
-  valides : `401` en Problem Details (`urn:coloc:problem:unauthorized`). La spec OpenAPI les marque d'un cadenas
-  et documente le `401` automatiquement.
+  Elles sont réservées au compte `admin` en HTTP Basic (mot de passe `COLOC_ADMIN_PASSWORD`) ; un colocataire sans
+  ces identifiants reçoit `401` en Problem Details (`urn:coloc:problem:unauthorized`, avec défi Basic). La spec
+  OpenAPI les marque d'un cadenas et documente le `401` automatiquement.
 - Sans mot de passe configuré, les routes `@AdminOnly` sont fermées à tout le monde (jamais ouvertes par défaut).
-- Pas de règle d'accès par URL dans `SecurityConfig` : l'annotation sur la route est la seule source de vérité.
+- Hormis la règle `/api` ci-dessus, pas de règle d'accès par URL dans `SecurityConfig` : `@AdminOnly` sur la route
+  est la seule source de vérité pour l'administration.
 - En TDD, une nouvelle route `@AdminOnly` commence par deux tests d'intégration : `401` sans identifiants, succès
   avec `httpBasic("admin", …)` (`spring-security-test`).
+- Les tests d'intégration importent `ColocAccessTestConfiguration` : toutes leurs requêtes MockMvc portent le cookie
+  d'accès. Pour tester une requête sans accès valide, envoyer un autre cookie `coloc_access`.
 
 ## Temps
 

@@ -17,8 +17,8 @@ class AdminOnlyOpenApiTest {
 
     static class Probe {
 
-        String publicRoute() {
-            return "public";
+        String colocRoute() {
+            return "coloc";
         }
 
         @AdminOnly
@@ -29,7 +29,7 @@ class AdminOnlyOpenApiTest {
 
     private Operation customize(String methodName) throws NoSuchMethodException {
         HandlerMethod handler = new HandlerMethod(new Probe(), Probe.class.getDeclaredMethod(methodName));
-        return config.adminOnlyRoutes().customize(new Operation().responses(new ApiResponses()), handler);
+        return config.securedRoutes().customize(new Operation().responses(new ApiResponses()), handler);
     }
 
     @Test
@@ -50,10 +50,10 @@ class AdminOnlyOpenApiTest {
     }
 
     @Test
-    void publicRouteStaysWithoutSecurity() throws Exception {
-        Operation operation = customize("publicRoute");
+    void colocRouteKeepsTheGlobalSchemeAndDocuments401() throws Exception {
+        Operation operation = customize("colocRoute");
 
         assertThat(operation.getSecurity()).isNull();
-        assertThat(operation.getResponses()).doesNotContainKey("401");
+        assertThat(operation.getResponses()).containsKey("401");
     }
 }

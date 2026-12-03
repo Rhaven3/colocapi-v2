@@ -15,16 +15,35 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Réponse {@code 401} en Problem Details ({@code urn:coloc:problem:unauthorized}), comme les autres erreurs de
- * l'API : identifiants absents ou incorrects sur une route {@link AdminOnly}.
+ * l'API : cookie d'accès des colocataires absent, ou identifiants administrateur absents ou incorrects sur une route
+ * {@link AdminOnly}.
  */
 public class ProblemAuthenticationEntryPoint implements AuthenticationEntryPoint {
 
     static final String REALM = "coloc";
 
     private final JsonMapper jsonMapper;
+    private final String detail;
+    private final boolean basicChallenge;
 
-    public ProblemAuthenticationEntryPoint(JsonMapper jsonMapper) {
+    private ProblemAuthenticationEntryPoint(JsonMapper jsonMapper, String detail, boolean basicChallenge) {
         this.jsonMapper = jsonMapper;
+        this.detail = detail;
+        this.basicChallenge = basicChallenge;
+    }
+
+    /**
+     * Requête sans cookie d'accès valide. Pas de défi {@code WWW-Authenticate: Basic} : le navigateur afficherait sa
+     * fenêtre de connexion aux colocataires, qui n'ont pas de compte.
+     */
+    public static ProblemAuthenticationEntryPoint colocAccess(JsonMapper jsonMapper) {
+        return new ProblemAuthenticationEntryPoint(
+                jsonMapper, "Accès réservé aux colocataires : ouvrez le lien d'invitation de la coloc", false);
+    }
+
+    /** Route {@link AdminOnly} sans identifiants administrateur valides : défi HTTP Basic. */
+    public static ProblemAuthenticationEntryPoint admin(JsonMapper jsonMapper) {
+        return new ProblemAuthenticationEntryPoint(jsonMapper, "Cette opération est réservée à l'administrateur", true);
     }
 
     @Override
@@ -35,11 +54,13 @@ public class ProblemAuthenticationEntryPoint implements AuthenticationEntryPoint
         problem.put("type", "urn:coloc:problem:unauthorized");
         problem.put("title", "Authentification requise");
         problem.put("status", HttpStatus.UNAUTHORIZED.value());
-        problem.put("detail", "Cette opération est réservée à l'administrateur");
+        problem.put("detail", detail);
         problem.put("instance", request.getRequestURI());
 
         response.setStatus(HttpStatus.UNAUTHORIZED.value());
-        response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Basic realm=\"" + REALM + "\"");
+        if (basicChallenge) {
+            response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Basic realm=\"" + REALM + "\"");
+        }
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         jsonMapper.writeValue(response.getOutputStream(), problem);
     }

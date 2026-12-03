@@ -23,15 +23,17 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Accès aux routes {@link AdminOnly} et aux routes publiques, via un controller de test. */
+/** Accès aux routes {@link AdminOnly} et aux autres routes de l'API, via un controller de test. */
 class AdminOnlyTest {
+
+    static final String ACCESS_CODE = "code-d-acces-de-test";
 
     @RestController
     static class ProbeController {
 
         @GetMapping("/api/probe")
-        String publicRoute() {
-            return "public";
+        String colocRoute() {
+            return "coloc";
         }
 
         @AdminOnly
@@ -45,28 +47,36 @@ class AdminOnlyTest {
     @WebMvcTest(controllers = ProbeController.class)
     @Import({SecurityConfig.class, ProbeController.class})
     @EnableConfigurationProperties(ColocProperties.class)
-    @TestPropertySource(properties = "coloc.admin-password=mot-de-passe-de-test")
+    @TestPropertySource(properties = {"coloc.admin-password=mot-de-passe-de-test", "coloc.access-code=" + ACCESS_CODE})
     class WithAdminPassword {
 
         @Autowired
         MockMvc mvc;
 
         @Test
-        void publicRouteNeedsNoCredentials() throws Exception {
-            mvc.perform(get("/api/probe"))
+        void colocRouteNeedsOnlyTheAccessCookie() throws Exception {
+            mvc.perform(get("/api/probe").cookie(ColocAccessCookies.forCode(ACCESS_CODE)))
                     .andExpect(status().isOk())
-                    .andExpect(content().string("public"));
+                    .andExpect(content().string("coloc"));
         }
 
         @Test
-        void adminRouteWithoutCredentialsIsRejectedAsProblemDetails() throws Exception {
-            mvc.perform(delete("/api/probe"))
+        void adminRouteWithOnlyTheAccessCookieIsRejectedWithBasicChallenge() throws Exception {
+            mvc.perform(delete("/api/probe").cookie(ColocAccessCookies.forCode(ACCESS_CODE)))
                     .andExpect(status().isUnauthorized())
                     .andExpect(header().string("WWW-Authenticate", "Basic realm=\"coloc\""))
                     .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                     .andExpect(jsonPath("$.type").value("urn:coloc:problem:unauthorized"))
                     .andExpect(jsonPath("$.status").value(401))
-                    .andExpect(jsonPath("$.title").value("Authentification requise"));
+                    .andExpect(jsonPath("$.title").value("Authentification requise"))
+                    .andExpect(jsonPath("$.detail").value("Cette opération est réservée à l'administrateur"));
+        }
+
+        @Test
+        void adminRouteWithoutAnyCredentialsIsRejected() throws Exception {
+            mvc.perform(delete("/api/probe"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.type").value("urn:coloc:problem:unauthorized"));
         }
 
         @Test
@@ -88,14 +98,16 @@ class AdminOnlyTest {
     @WebMvcTest(controllers = ProbeController.class)
     @Import({SecurityConfig.class, ProbeController.class})
     @EnableConfigurationProperties(ColocProperties.class)
+    @TestPropertySource(properties = "coloc.access-code=" + ACCESS_CODE)
     class WithoutAdminPassword {
 
         @Autowired
         MockMvc mvc;
 
         @Test
-        void publicRouteStillWorks() throws Exception {
-            mvc.perform(get("/api/probe")).andExpect(status().isOk());
+        void colocRouteStillWorks() throws Exception {
+            mvc.perform(get("/api/probe").cookie(ColocAccessCookies.forCode(ACCESS_CODE)))
+                    .andExpect(status().isOk());
         }
 
         @Test

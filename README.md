@@ -28,13 +28,17 @@ npx openapi-typescript ../colocapi-v2/target/openapi.json -o src/api/schema.d.ts
 - modification : `PATCH` en JSON Merge Patch (seuls les champs envoyés sont modifiés) ;
 - erreurs : Problem Details (RFC 9457), `type` = `urn:coloc:problem:<code>`
   (`validation`, `not-found`, `unknown-reference`, `insufficient-stock`, `task-not-done`, `unauthorized`,
-  `last-roommate-with-tasks`, `category-not-empty`) ;
+  `invalid-access-code`, `last-roommate-with-tasks`, `category-not-empty`) ;
+- accès des colocataires : sans compte. Le lien d'invitation contient le code d'accès de la coloc
+  (`COLOC_ACCESS_CODE`), échangé une fois contre le cookie `coloc_access` (`POST /api/access`, valable 400 jours,
+  `HttpOnly`, `Secure`, `SameSite=Strict`). Sans ce cookie, toutes les routes `/api` répondent `401` ;
 - routes d'administration (🔒) : compte `admin` en HTTP Basic, mot de passe `COLOC_ADMIN_PASSWORD`.
 
 ### Routes
 
 | Route | Description |
 |---|---|
+| `POST /api/access` | échange le code d'accès (`{"code": "…"}`) contre le cookie d'accès (`204`, `401` si code incorrect) ; seule route `/api` sans cookie |
 | `GET /api/roommates`, `GET /api/roommates/{id}` | colocataires |
 | 🔒 `POST /api/roommates`, `PATCH /api/roommates/{id}` | arrivée d'un colocataire (identifiant = plus grand + 1, fin de rotation), modification |
 | 🔒 `DELETE /api/roommates/{id}` | départ définitif : tâches passées au suivant de la rotation, lots et tickets gardés sans acheteur (`422` pour le dernier colocataire s'il reste des tâches) |
@@ -114,6 +118,7 @@ le fuseau de la JVM ou du conteneur. Ce fuseau définit aussi les jours des filt
 | `COLOC_TIME_ZONE`         | `Europe/Paris`                            | fuseau des tâches planifiées et des filtres par date |
 | `COLOC_LEGACY_IMPORT_DIR` | `/app/data` dans l'image Docker           | JSON de l'ancien backend à importer          |
 | `COLOC_SEED_EMPTY_DATABASE` | `false` (`true` avec le profil `dev`)   | données de départ dans une base vide         |
+| `COLOC_ACCESS_CODE`       | aucun (`coloc` avec le profil `dev`)      | code d'accès des colocataires (lien d'invitation) ; sans valeur, l'API est fermée. Le changer (départ d'un colocataire) invalide tous les cookies : chacun rouvre le nouveau lien |
 | `COLOC_ADMIN_PASSWORD`    | aucun (`admin` avec le profil `dev`)      | mot de passe du compte `admin` (routes d'administration, HTTP Basic) ; sans valeur, ces routes sont fermées |
 | `PORT`                    | `3000`                                    | port HTTP                                    |
 | `HOST`                    | `0.0.0.0`                                 | adresse d'écoute                             |
@@ -187,6 +192,7 @@ services:
       DATABASE_URL: jdbc:postgresql://db:5432/coloc
       DATABASE_USERNAME: coloc
       DATABASE_PASSWORD: ${DB_PASSWORD}
+      COLOC_ACCESS_CODE: ${ACCESS_CODE}         # long et aléatoire (ex. openssl rand -base64 24) : lien d'invitation
       COLOC_ADMIN_PASSWORD: ${ADMIN_PASSWORD}   # long et aléatoire : l'API est exposée sur Internet
     volumes:
       # Ancien volume de l'API Node.js : importé dans PostgreSQL au premier démarrage, puis inutile
