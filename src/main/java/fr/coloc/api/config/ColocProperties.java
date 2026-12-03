@@ -20,10 +20,14 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param adminPassword   mot de passe du compte {@code admin} (HTTP Basic) qui donne accès aux routes
  *                        d'administration ; {@code null} pour les fermer à tout le monde
  *                        (variable d'environnement {@code COLOC_ADMIN_PASSWORD})
+ * @param accessCode      code d'accès partagé par les colocataires (lien d'invitation), échangé contre un cookie qui
+ *                        ouvre l'API ; {@code null} pour fermer l'API à tout le monde
+ *                        (variable d'environnement {@code COLOC_ACCESS_CODE})
  */
 @ConfigurationProperties(prefix = "coloc")
 public record ColocProperties(
         Path legacyImportDir,
         ZoneId timeZone,
         boolean seedEmptyDatabase,
-        @Nullable String adminPassword) {}
+        @Nullable String adminPassword,
+        @Nullable String accessCode) {}

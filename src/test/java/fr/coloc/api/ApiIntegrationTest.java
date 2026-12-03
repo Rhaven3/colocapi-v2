@@ -16,11 +16,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.ZoneId;
+import java.util.Objects;
 
 import fr.coloc.api.bootstrap.DataSeeder;
 import fr.coloc.api.features.task.TaskService;
 import fr.coloc.api.features.task.models.Recurrence;
 import fr.coloc.api.features.task.models.Task;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -35,9 +37,13 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest(properties = "coloc.admin-password=" + ApiIntegrationTest.ADMIN_PASSWORD)
+@SpringBootTest(
+        properties = {
+            "coloc.admin-password=" + ApiIntegrationTest.ADMIN_PASSWORD,
+            "coloc.access-code=" + ColocAccessTestConfiguration.ACCESS_CODE
+        })
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, ColocAccessTestConfiguration.class})
 class ApiIntegrationTest {
 
     static final String ADMIN_PASSWORD = "mot-de-passe-de-test";
@@ -89,6 +95,29 @@ class ApiIntegrationTest {
     @Test
     void clockUsesTheColocTimeZoneRatherThanTheJvmOne() {
         assertThat(clock.getZone()).isEqualTo(ZoneId.of("Europe/Paris"));
+    }
+
+    @Test
+    void apiRejectsRequestsWithoutAValidAccessCookie() throws Exception {
+        mvc.perform(get("/api/roommates").cookie(new Cookie("coloc_access", "invalide")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.type").value("urn:coloc:problem:unauthorized"));
+    }
+
+    @Test
+    void joiningWithTheAccessCodeOpensTheApi() throws Exception {
+        Cookie cookie = Objects.requireNonNull(
+                mvc.perform(post("/api/access")
+                                .cookie(new Cookie("coloc_access", "invalide"))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"code\":\"" + ColocAccessTestConfiguration.ACCESS_CODE + "\"}"))
+                        .andExpect(status().isNoContent())
+                        .andReturn()
+                        .getResponse()
+                        .getCookie("coloc_access"),
+                "cookie coloc_access absent");
+
+        mvc.perform(get("/api/roommates").cookie(cookie)).andExpect(status().isOk());
     }
 
     @Test
@@ -910,6 +939,23 @@ class ApiIntegrationTest {
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errors[0].field").value("text"));
         }
+    }
+
+    @Test
+    void openApiDocumentsTheColocAccessCookie() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.securitySchemes.coloc.type").value("apiKey"))
+                .andExpect(jsonPath("$.components.securitySchemes.coloc.in").value("cookie"))
+                .andExpect(jsonPath("$.components.securitySchemes.coloc.name").value("coloc_access"))
+                .andExpect(jsonPath("$.security[0].coloc").exists())
+                .andExpect(jsonPath("$.paths['/api/roommates'].get.responses['401']")
+                        .exists())
+                .andExpect(jsonPath("$.paths['/api/access'].post.security", hasSize(0)))
+                .andExpect(
+                        jsonPath("$.paths['/api/access'].post.responses['204']").exists())
+                .andExpect(
+                        jsonPath("$.paths['/api/access'].post.responses['401']").exists());
     }
 
     /** Vérifie la doc OpenAPI et l'exporte dans target/openapi.json (pour générer les types du frontend). */

@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import fr.coloc.api.ColocAccessTestConfiguration;
 import fr.coloc.api.TestcontainersConfiguration;
 import fr.coloc.api.features.roommate.RoommateRepository;
 import fr.coloc.api.features.task.TaskRepository;
@@ -23,9 +24,13 @@ import org.springframework.test.web.servlet.MockMvc;
  * Démarre l'application sur une base vide avec les vraies données de l'ancien backend
  * ({@code src/test/resources/legacy}) et vérifie le résultat de l'import via l'API.
  */
-@SpringBootTest(properties = "coloc.legacy-import-dir=src/test/resources/legacy")
+@SpringBootTest(
+        properties = {
+            "coloc.legacy-import-dir=src/test/resources/legacy",
+            "coloc.access-code=" + ColocAccessTestConfiguration.ACCESS_CODE
+        })
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, ColocAccessTestConfiguration.class})
 class LegacyJsonImportTest {
 
     private static final String UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";

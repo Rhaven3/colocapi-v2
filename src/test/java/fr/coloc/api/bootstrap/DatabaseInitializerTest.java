@@ -23,7 +23,7 @@ class DatabaseInitializerTest {
 
     private DatabaseInitializer initializer(boolean seedEmptyDatabase) {
         ColocProperties properties =
-                new ColocProperties(LEGACY_DIR, ZoneId.of("Europe/Paris"), seedEmptyDatabase, null);
+                new ColocProperties(LEGACY_DIR, ZoneId.of("Europe/Paris"), seedEmptyDatabase, null, null);
         return new DatabaseInitializer(roommateRepository, legacyJsonImporter, dataSeeder, properties);
     }
 

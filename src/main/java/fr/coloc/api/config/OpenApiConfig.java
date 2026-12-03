@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 import fr.coloc.api.common.security.AdminOnly;
+import fr.coloc.api.common.security.ColocAccess;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
@@ -50,11 +51,16 @@ public class OpenApiConfig {
             - création : `201 Created` + en-tête `Location` + ressource créée ;
             - erreurs : Problem Details (RFC 9457), `type` = `urn:coloc:problem:<code>`.
 
-            Authentification : aucune, sauf pour les routes d'administration (cadenas), réservées au compte `admin`
-            en HTTP Basic ; sans identifiants valides, elles répondent `401` (`urn:coloc:problem:unauthorized`).
+            Authentification :
+            - colocataires : sans compte. Le code d'accès de la coloc (lien d'invitation) est échangé une fois contre
+              le cookie `coloc_access` (`POST /api/access`), que le navigateur renvoie ensuite seul. Sans ce cookie,
+              les routes `/api` répondent `401` (`urn:coloc:problem:unauthorized`) ;
+            - routes d'administration (cadenas) : compte `admin` en HTTP Basic ; un colocataire sans ces identifiants
+              reçoit `401` (`urn:coloc:problem:unauthorized`).
             """;
 
     private static final String ADMIN_SCHEME = "admin";
+    private static final String COLOC_SCHEME = "coloc";
 
     @Bean
     OpenAPI colocOpenApi(@Value("${coloc.api-version:dev}") String version) {
@@ -64,7 +70,15 @@ public class OpenApiConfig {
                         .version(version)
                         .description(DESCRIPTION)
                         .license(new License().name("MIT").identifier("MIT")))
+                .addSecurityItem(new SecurityRequirement().addList(COLOC_SCHEME))
                 .components(new Components()
+                        .addSecuritySchemes(
+                                COLOC_SCHEME,
+                                new SecurityScheme()
+                                        .type(SecurityScheme.Type.APIKEY)
+                                        .in(SecurityScheme.In.COOKIE)
+                                        .name(ColocAccess.COOKIE_NAME)
+                                        .description("Cookie remis par `POST /api/access` en échange du code d'accès"))
                         .addSecuritySchemes(
                                 ADMIN_SCHEME,
                                 new SecurityScheme()
@@ -74,11 +88,16 @@ public class OpenApiConfig {
     }
 
     /**
-     * Routes {@link AdminOnly} : exigent le schéma {@code admin} (cadenas et bouton « Authorize » dans Swagger UI) et
-     * documentent la réponse {@code 401}.
+     * Sécurité de chaque route :
+     * <ul>
+     *     <li>routes {@link AdminOnly} : exigent le schéma {@code admin} (cadenas et bouton « Authorize » dans
+     *     Swagger UI) et documentent la réponse {@code 401} ;</li>
+     *     <li>autres routes : schéma global {@code coloc} (cookie d'accès) et réponse {@code 401}, sauf celles qui
+     *     déclarent n'exiger aucune sécurité ({@code @SecurityRequirements()}, comme {@code POST /api/access}).</li>
+     * </ul>
      */
     @Bean
-    OperationCustomizer adminOnlyRoutes() {
+    OperationCustomizer securedRoutes() {
         return (operation, handlerMethod) -> {
             if (AnnotatedElementUtils.hasAnnotation(handlerMethod.getMethod(), AdminOnly.class)
                     || AnnotatedElementUtils.hasAnnotation(handlerMethod.getBeanType(), AdminOnly.class)) {
@@ -87,6 +106,10 @@ public class OpenApiConfig {
                         .getResponses()
                         .addApiResponse(
                                 "401", new ApiResponse().description("Réservé à l'administrateur (HTTP Basic)"));
+            } else if (operation.getSecurity() == null) {
+                operation
+                        .getResponses()
+                        .addApiResponse("401", new ApiResponse().description("Cookie d'accès absent ou invalide"));
             }
             return operation;
         };
