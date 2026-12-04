@@ -245,5 +245,4 @@ passer, le découper en cas plus petits.
 
 | Écart | Convention | Remarque |
 |---|---|---|
-| `ProductCategory.of(entity, stock)` | `from(…)` | prend un second argument (le stock calculé) |
 | `PageResponse<T>` | nom sans suffixe | devient le schéma `PageResponseReceipt` ; le renommer change le contrat du frontend |

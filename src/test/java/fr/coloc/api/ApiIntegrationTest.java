@@ -350,6 +350,28 @@ class ApiIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.stock").value(5));
         }
+
+        @Test
+        void stockValueSumsThePurchasePriceOfLotsInStock() throws Exception {
+            buy(1, 2, 1, 300);
+            buy(1, 10, 2, 450);
+
+            mvc.perform(get("/api/product-categories/1"))
+                    .andExpect(jsonPath("$.stockValueCents").value(750));
+            mvc.perform(get("/api/product-categories/2"))
+                    .andExpect(jsonPath("$.stockValueCents").value(0));
+
+            // Le premier lot est épuisé et supprimé ; le second, entamé, compte pour son prix d'achat complet
+            mvc.perform(post("/api/product-categories/1/consumptions")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"quantity\":3}"))
+                    .andExpect(status().isCreated());
+
+            mvc.perform(get("/api/product-categories"))
+                    .andExpect(jsonPath("$[0].id").value(1))
+                    .andExpect(jsonPath("$[0].stockValueCents").value(450))
+                    .andExpect(jsonPath("$[1].stockValueCents").value(0));
+        }
     }
 
     @Nested

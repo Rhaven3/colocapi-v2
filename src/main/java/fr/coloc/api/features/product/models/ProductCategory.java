@@ -15,15 +15,22 @@ public record ProductCategory(
         long stock,
 
         @Schema(description = "`true` si `stock` < `threshold`")
-        boolean lowStock) {
+        boolean lowStock,
 
-    public static ProductCategory of(ProductCategoryEntity category, long stock) {
+        @Schema(
+                description = "Somme des prix d'achat des lots en stock, en centimes ; un lot entamé compte pour"
+                        + " son prix complet",
+                example = "750")
+        long stockValueCents) {
+
+    public static ProductCategory from(ProductCategoryEntity category, long stock, long stockValueCents) {
         return new ProductCategory(
                 category.getId(),
                 category.getName(),
                 category.getUnit(),
                 category.getThreshold(),
                 stock,
-                category.isLowStock(stock));
+                category.isLowStock(stock),
+                stockValueCents);
     }
 }

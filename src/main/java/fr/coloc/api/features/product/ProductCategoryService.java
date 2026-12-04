@@ -2,6 +2,8 @@ package fr.coloc.api.features.product;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import fr.coloc.api.common.error.NotFoundException;
@@ -12,6 +14,7 @@ import fr.coloc.api.features.product.models.ProductCategory;
 import fr.coloc.api.features.product.models.ProductCategoryEntity;
 import fr.coloc.api.features.product.models.ProductEntity;
 import fr.coloc.api.features.product.models.UpdateProductCategoryRequest;
+import fr.coloc.api.features.receipt.ReceiptService;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,23 +25,32 @@ public class ProductCategoryService {
 
     private final ProductCategoryRepository categoryRepository;
     private final ProductRepository productRepository;
+    private final ReceiptService receiptService;
 
-    public ProductCategoryService(ProductCategoryRepository categoryRepository, ProductRepository productRepository) {
+    public ProductCategoryService(
+            ProductCategoryRepository categoryRepository,
+            ProductRepository productRepository,
+            ReceiptService receiptService) {
         this.categoryRepository = categoryRepository;
         this.productRepository = productRepository;
+        this.receiptService = receiptService;
     }
 
     public List<ProductCategory> findAll() {
         Map<Integer, Long> stockByCategory = productRepository.stockByCategory().stream()
                 .collect(Collectors.toMap(
                         ProductRepository.CategoryStock::getCategoryId, ProductRepository.CategoryStock::getStock));
+        Map<Integer, Long> stockValueByCategory = stockValueByCategory(productRepository.findAll());
         return categoryRepository.findAll(Sort.by("id")).stream()
-                .map(c -> ProductCategory.of(c, stockByCategory.getOrDefault(c.getId(), 0L)))
+                .map(c -> ProductCategory.from(
+                        c,
+                        stockByCategory.getOrDefault(c.getId(), 0L),
+                        stockValueByCategory.getOrDefault(c.getId(), 0L)))
                 .toList();
     }
 
     public ProductCategory findById(int id) {
-        return ProductCategory.of(getCategory(id), productRepository.stockOf(id));
+        return withStock(getCategory(id));
     }
 
     /** Nouvelle catégorie, sans stock. */
@@ -46,7 +58,7 @@ public class ProductCategoryService {
     public ProductCategory create(CreateProductCategoryRequest request) {
         ProductCategoryEntity category = new ProductCategoryEntity(
                 categoryRepository.findNextId(), request.name(), request.unit(), request.threshold());
-        return ProductCategory.of(categoryRepository.save(category), 0);
+        return ProductCategory.from(categoryRepository.save(category), 0, 0);
     }
 
     /** Applique un JSON Merge Patch : seuls les champs présents dans la requête sont modifiés. */
@@ -65,7 +77,7 @@ public class ProductCategoryService {
         if (threshold != null) {
             category.changeThreshold(threshold);
         }
-        return ProductCategory.of(category, productRepository.stockOf(id));
+        return withStock(category);
     }
 
     /**
@@ -124,6 +136,30 @@ public class ProductCategoryService {
 
         long stock = available - quantity;
         return new Consumption(categoryId, quantity, stock, category.isLowStock(stock));
+    }
+
+    private ProductCategory withStock(ProductCategoryEntity category) {
+        int id = category.getId();
+        return ProductCategory.from(
+                category,
+                productRepository.stockOf(id),
+                stockValueByCategory(productRepository.findByCategoryId(id)).getOrDefault(id, 0L));
+    }
+
+    /** Somme, par catégorie, des prix d'achat des lots (prix de leur ticket ; 0 pour un lot sans ticket). */
+    private Map<Integer, Long> stockValueByCategory(List<ProductEntity> lots) {
+        Map<UUID, Integer> prices = receiptService.priceCentsByIds(lots.stream()
+                .map(ProductEntity::getReceiptId)
+                .filter(Objects::nonNull)
+                .toList());
+        return lots.stream()
+                .collect(Collectors.groupingBy(
+                        lot -> lot.getCategory().getId(), Collectors.summingLong(lot -> priceOf(lot, prices))));
+    }
+
+    private static long priceOf(ProductEntity lot, Map<UUID, Integer> prices) {
+        UUID receiptId = lot.getReceiptId();
+        return receiptId == null ? 0 : prices.getOrDefault(receiptId, 0);
     }
 
     private ProductCategoryEntity getCategory(int id) {
