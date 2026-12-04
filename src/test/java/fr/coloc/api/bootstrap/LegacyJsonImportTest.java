@@ -100,12 +100,23 @@ class LegacyJsonImportTest {
     void tasksAreConverted() throws Exception {
         mvc.perform(get("/api/tasks/7"))
                 .andExpect(jsonPath("$.recurrence").value("MONTHLY"))
-                .andExpect(jsonPath("$.preferredDayOfWeek").value(6))
+                .andExpect(jsonPath("$.preferredDayOfWeek").value(5)) // day 6 : vendredi
                 .andExpect(jsonPath("$.assigneeId").value(3))
                 .andExpect(jsonPath("$.done").value(true));
         mvc.perform(get("/api/tasks/10"))
                 .andExpect(jsonPath("$.recurrence").value("WEEKLY"))
                 .andExpect(jsonPath("$.done").value(false));
+    }
+
+    @Test
+    void taskDaysAreShiftedToStartOnMonday() throws Exception {
+        // L'ancien front affichait day 1 = dimanche … 7 = samedi ; l'API compte 1 = lundi … 7 = dimanche
+        mvc.perform(get("/api/tasks/3"))
+                .andExpect(jsonPath("$.preferredDayOfWeek").value(7)); // day 1 : dimanche
+        mvc.perform(get("/api/tasks/4"))
+                .andExpect(jsonPath("$.preferredDayOfWeek").value(6)); // day 7 : samedi
+        mvc.perform(get("/api/tasks/5"))
+                .andExpect(jsonPath("$.preferredDayOfWeek").value(1)); // day 2 : lundi
     }
 
     @Test

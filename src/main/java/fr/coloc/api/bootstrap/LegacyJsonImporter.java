@@ -30,6 +30,7 @@ import fr.coloc.api.features.roommate.models.RoommateEntity;
 import fr.coloc.api.features.task.TaskRepository;
 import fr.coloc.api.features.task.models.Recurrence;
 import fr.coloc.api.features.task.models.TaskEntity;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -45,7 +46,8 @@ import tools.jackson.databind.json.JsonMapper;
  *     <li>produits : identifiants numériques → UUID, date d'achat et ticket retrouvés depuis les tickets ;</li>
  *     <li>tickets : ajout d'un identifiant, {@code price} (euros) → {@code priceCents}, {@code date} → instant UTC ;</li>
  *     <li>catégories : {@code unite}/{@code treshold} → {@code unit}/{@code threshold} ;</li>
- *     <li>tâches : récurrences en anglais, {@code day} → {@code preferredDayOfWeek} (1 à 7, sinon vide),
+ *     <li>tâches : récurrences en anglais, {@code day} (1 = dimanche … 7 = samedi) → {@code preferredDayOfWeek}
+ *     (1 = lundi … 7 = dimanche, vide hors de 1 à 7),
  *     assigné absent ou inexistant → premier colocataire ;</li>
  *     <li>rappels : chaînes → {@code {id, text}}.</li>
  * </ul>
@@ -171,7 +173,7 @@ public class LegacyJsonImporter {
                         t.name(),
                         t.description() == null ? "" : t.description(),
                         toRecurrence(t),
-                        t.day() != null && t.day() >= 1 && t.day() <= 7 ? t.day() : null,
+                        toDayOfWeek(t.day()),
                         assigneeOf(t, roommatesById, firstRoommate),
                         Boolean.TRUE.equals(t.done())))
                 .toList());
@@ -241,6 +243,17 @@ public class LegacyJsonImporter {
         return date.length() == 10
                 ? LocalDate.parse(date).atStartOfDay(ZoneOffset.UTC).toInstant()
                 : Instant.parse(date);
+    }
+
+    /**
+     * L'ancien front affichait {@code day} avec {@code days[day - 1]}, où {@code days} commence au dimanche : 1 =
+     * dimanche … 7 = samedi. L'API compte de 1 = lundi à 7 = dimanche.
+     */
+    private static @Nullable Integer toDayOfWeek(@Nullable Integer day) {
+        if (day == null || day < 1 || day > 7) {
+            return null;
+        }
+        return day == 1 ? 7 : day - 1;
     }
 
     private static Recurrence toRecurrence(LegacyTask task) {
