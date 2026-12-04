@@ -42,7 +42,7 @@ npx openapi-typescript ../colocapi-v2/target/openapi.json -o src/api/schema.d.ts
 | `GET /api/roommates`, `GET /api/roommates/{id}` | colocataires |
 | 🔒 `POST /api/roommates`, `PATCH /api/roommates/{id}` | arrivée d'un colocataire (identifiant = plus grand + 1, fin de rotation), modification |
 | 🔒 `DELETE /api/roommates/{id}` | départ définitif : tâches passées au suivant de la rotation, lots et tickets gardés sans acheteur (`422` pour le dernier colocataire s'il reste des tâches) |
-| `GET /api/product-categories`, `GET /api/product-categories/{id}` | catégories avec `stock` et `lowStock` calculés |
+| `GET /api/product-categories`, `GET /api/product-categories/{id}` | catégories avec `stock`, `lowStock` et `stockValueCents` (prix d'achat des lots en stock) calculés |
 | 🔒 `POST /api/product-categories`, `PATCH /api/product-categories/{id}` | création (sans stock, identifiant = plus grand + 1), modification (`lowStock` recalculé) |
 | 🔒 `DELETE /api/product-categories/{id}` | suppression d'une catégorie sans stock (`422` sinon) |
 | `POST /api/product-categories/{id}/consumptions` | consommation de stock (`422` si stock insuffisant) |

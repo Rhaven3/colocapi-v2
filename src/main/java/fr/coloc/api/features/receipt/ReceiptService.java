@@ -4,8 +4,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import fr.coloc.api.common.error.NotFoundException;
 import fr.coloc.api.common.web.PageResponse;
@@ -101,6 +104,12 @@ public class ReceiptService {
         ReceiptEntity receipt = getReceipt(id);
         events.publishEvent(new ReceiptCancelledEvent(receipt.getProductId()));
         repository.delete(receipt);
+    }
+
+    /** Prix des tickets demandés, par identifiant ; un ticket inexistant est absent du résultat. */
+    public Map<UUID, Integer> priceCentsByIds(Collection<UUID> ids) {
+        return repository.findAllById(ids).stream()
+                .collect(Collectors.toMap(ReceiptEntity::getId, ReceiptEntity::getPriceCents));
     }
 
     /** Enregistre le ticket d'un achat (appelé uniquement lors de la création d'un produit). */
