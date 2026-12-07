@@ -138,12 +138,13 @@ prises en compte automatiquement par `./mvnw`.
 
 ### Intégration continue
 
-GitHub Actions (`.github/workflows/ci.yml`) s'exécute à chaque push, sur toutes les branches :
+GitHub Actions (`.github/workflows/ci.yml`) s'exécute à chaque push, sur toutes les branches et les tags :
 
 1. **Build et tests** : `./mvnw verify` ; la spec OpenAPI est publiée en artefact `openapi` (et les rapports
    de tests en artefact `surefire-reports` en cas d'échec) ;
-2. **Image Docker** : sur `main`, construit l'image pour amd64 et arm64 et la publie sur GitHub Container
-   Registry (voir « Docker / production ») ; sur les autres branches, vérifie seulement qu'elle se construit.
+2. **Image Docker** : sur `main` et sur un tag `vX.Y.Z`, construit l'image pour amd64 et arm64 et la publie sur
+   GitHub Container Registry (voir « Docker / production ») ; sur les autres branches, vérifie seulement qu'elle
+   se construit.
 
 Dependabot (`.github/dependabot.yml`) propose chaque semaine les mises à jour de Maven, des images Docker et des
 actions GitHub. Les versions majeures de Java et de PostgreSQL ne sont pas proposées : elles se font à la main.
@@ -160,24 +161,40 @@ docker run --rm -v "$PWD:/app" -w /app   -v /var/run/docker.sock:/var/run/docker
 
 ## Docker / production
 
-À chaque push sur `main` dont les tests passent, la CI publie l'image sur GitHub Container Registry, pour
-`linux/amd64` et `linux/arm64` :
+À chaque push sur `main` dont les tests passent, et à chaque tag de version, la CI publie l'image sur GitHub
+Container Registry, pour `linux/amd64` et `linux/arm64` :
 
 | Image | Contenu |
 |---|---|
-| `ghcr.io/rhaven3/colocapi-v2:latest` | dernier commit de `main` |
-| `ghcr.io/rhaven3/colocapi-v2:sha-<commit>` | un commit précis (pour revenir en arrière) |
+| `ghcr.io/rhaven3/colocapi-v2:2.1.0` | une version publiée (tag `v2.1.0`) : **c'est ce que la prod utilise** |
+| `ghcr.io/rhaven3/colocapi-v2:2.1`, `:2` | dernière version publiée de la branche 2.1, de la 2 |
+| `ghcr.io/rhaven3/colocapi-v2:latest` | dernier commit de `main` (tests) |
+| `ghcr.io/rhaven3/colocapi-v2:sha-<commit>` | un commit précis |
 
-L'image est publique : le serveur la récupère sans `docker login`.
+L'image est publique : le serveur la récupère sans `docker login`. Construire l'image en local reste possible :
+`docker build -t coloc-api .`
 
-Mettre à jour la production (sur le serveur, dans le dossier du Compose) :
+### Versions
+
+Les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/) `MAJEUR.MINEUR.CORRECTIF` :
+
+- **majeur** : changement incompatible du contrat de l'API (route ou champ retiré ou renommé, format changé…) :
+  le frontend doit être mis à jour en même temps ;
+- **mineur** : nouvelle fonctionnalité compatible (nouvelle route, nouveau champ) ;
+- **correctif** : correction de bug sans changement du contrat.
+
+La version vient **uniquement du tag Git** `vX.Y.Z` : le `pom.xml` contient `${revision}` (`dev` par défaut), et
+la CI construit l'image d'un tag avec `-Drevision=X.Y.Z`. La version apparaît dans la spec OpenAPI (`info.version`).
+
+Publier une version, depuis `main` à jour et une fois sa CI verte :
 
 ```bash
-docker compose pull api && docker compose up -d api
+gh release create v2.1.0 --target main --generate-notes
 ```
 
-Pour revenir à une version précédente, remplacer `latest` par l'étiquette `sha-<commit>` voulue dans le Compose,
-puis relancer la même commande. Construire l'image en local reste possible : `docker build -t coloc-api .`
+La release GitHub liste les PR mergées depuis la version précédente ; le tag déclenche la CI qui publie l'image
+`2.1.0`. Le déploiement se fait ensuite dans [coloc-deploy](https://github.com/Rhaven3/coloc-deploy) (Dependabot y
+propose la nouvelle version).
 
 La production tourne depuis le repo privé [coloc-deploy](https://github.com/Rhaven3/coloc-deploy) : Compose avec
 Caddy (HTTPS), le frontend, cette image et PostgreSQL. Le HTTPS est obligatoire : le cookie d'accès est `Secure`.

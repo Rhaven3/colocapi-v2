@@ -56,8 +56,8 @@ jobs:
           path: target/openapi.json
           retention-days: 30
 
-  # Sur main : construit l'image pour amd64 et arm64 (instance Oracle Ampere) et la publie sur GitHub Container
-  # Registry (livraison continue). Sur les autres branches : vérifie seulement que l'image se construit (amd64).
+  # Sur main et sur un tag de version vX.Y.Z : construit l'image pour amd64 et arm64 et la publie sur GitHub Container
+  # Registry. Sur les autres branches : vérifie seulement que l'image se construit (amd64).
   docker:
     name: Image Docker
     needs: verify
@@ -67,7 +67,7 @@ jobs:
       contents: read
       packages: write
     env:
-      PUBLISH: ${{ github.ref == 'refs/heads/main' }}
+      PUBLISH: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
     steps:
       - uses: actions/checkout@v7
 
@@ -83,7 +83,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Étiquettes : latest + sha-<commit> (pour revenir à une version précise)
+      # Étiquettes : latest (main), sha-<commit>, et pour un tag vX.Y.Z : X.Y.Z, X.Y et X (versions de prod)
       - id: meta
         uses: docker/metadata-action@v6
         with:
@@ -91,6 +91,9 @@ jobs:
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha,format=short
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
 
       - uses: docker/build-push-action@v7
         with:
@@ -98,6 +101,9 @@ jobs:
           platforms: ${{ env.PUBLISH == 'true' && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
           push: ${{ env.PUBLISH == 'true' }}
           tags: ${{ steps.meta.outputs.tags }}
+          # Version de l'appli dans le jar (spec OpenAPI) : seulement pour un tag de version
+          build-args: |
+            REVISION=${{ startsWith(github.ref, 'refs/tags/v') && steps.meta.outputs.version || '' }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
