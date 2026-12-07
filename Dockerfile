@@ -11,7 +11,9 @@ COPY mvnw pom.xml ./
 RUN --mount=type=cache,target=/root/.m2 sh ./mvnw -B -q dependency:go-offline
 
 COPY src ./src
-RUN --mount=type=cache,target=/root/.m2 sh ./mvnw -B -q package -DskipTests \
+# Version de l'appli (tag vX.Y.Z sans le « v »), visible dans la spec OpenAPI ; « dev » si absente
+ARG REVISION
+RUN --mount=type=cache,target=/root/.m2 sh ./mvnw -B -q package -DskipTests ${REVISION:+-Drevision=$REVISION} \
  && java -Djarmode=tools -jar target/colocapi.jar extract --layers --launcher --destination target/extracted
 
 FROM eclipse-temurin:25-jre-alpine AS runtime

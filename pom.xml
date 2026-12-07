@@ -10,11 +10,13 @@
 	</parent>
 	<groupId>fr.coloc</groupId>
 	<artifactId>colocapi</artifactId>
-	<version>2.0.0-SNAPSHOT</version>
+	<!-- Version fixée par le tag Git vX.Y.Z au build de l'image (-Drevision=X.Y.Z), « dev » sinon -->
+	<version>${revision}</version>
 	<name>colocapi</name>
 	<description>API pour l'appli Coloc (Spring Boot)</description>
 
 	<properties>
+		<revision>dev</revision>
 		<java.version>25</java.version>
 		<springdoc.version>3.2.1</springdoc.version>
 		<spotless.version>3.12.0</spotless.version>
