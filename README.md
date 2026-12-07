@@ -70,7 +70,7 @@ src/main/java/fr/coloc/api
 │   ├── error/       exceptions métier + gestion centralisée des erreurs
 │   ├── persistence/ base commune des entités
 │   └── web/         /healthz, pagination
-├── bootstrap/       initialisation de la base (données de départ, import de l'ancien backend)
+├── bootstrap/       initialisation de la base (données de départ)
 └── features/
     └── <feature>/   roommate, product, receipt, task, reminder
         ├── *Controller, *Service, *Repository, exceptions et tâches planifiées de la feature
@@ -86,10 +86,8 @@ src/main/resources
   (`src/main/resources/db/migration/V<n>__<description>.sql`). Hibernate vérifie seulement que le schéma
   correspond aux entités (`ddl-auto=validate`) : toute évolution du schéma passe par une nouvelle migration.
 - Au démarrage, si la base est **vide** :
-  - si `COLOC_LEGACY_IMPORT_DIR` contient les fichiers JSON de l'ancien backend Node.js, ils sont importés
-    (en une seule transaction : tout ou rien). Les fichiers sont seulement lus, ils restent intacts ;
-  - sinon, en développement uniquement (`COLOC_SEED_EMPTY_DATABASE=true`, activé par le profil `dev`), la base
-    reçoit les données de départ (`src/main/resources/seed/`) ;
+  - si `COLOC_SEED_EMPTY_DATABASE=true` (activé par le profil `dev`, ou en production pour le tout premier
+    démarrage), la base reçoit les données de départ (`src/main/resources/seed/`) ;
   - sinon (production), la base reste vide et un avertissement est journalisé : une base vide en production
     signale un problème (volume perdu, mauvaise `DATABASE_URL`…) qu'il ne faut pas masquer.
 - Une base déjà remplie n'est jamais modifiée au démarrage.
@@ -116,7 +114,6 @@ le fuseau de la JVM ou du conteneur. Ce fuseau définit aussi les jours des filt
 | `DATABASE_USERNAME`       | `coloc`                                   | utilisateur PostgreSQL                       |
 | `DATABASE_PASSWORD`       | `coloc`                                   | mot de passe PostgreSQL                      |
 | `COLOC_TIME_ZONE`         | `Europe/Paris`                            | fuseau des tâches planifiées et des filtres par date |
-| `COLOC_LEGACY_IMPORT_DIR` | `/app/data` dans l'image Docker           | JSON de l'ancien backend à importer          |
 | `COLOC_SEED_EMPTY_DATABASE` | `false` (`true` avec le profil `dev`)   | données de départ dans une base vide         |
 | `COLOC_ACCESS_CODE`       | aucun (`coloc` avec le profil `dev`)      | code d'accès des colocataires (lien d'invitation) ; sans valeur, l'API est fermée. Le changer (départ d'un colocataire) invalide tous les cookies : chacun rouvre le nouveau lien |
 | `COLOC_ADMIN_PASSWORD`    | aucun (`admin` avec le profil `dev`)      | mot de passe du compte `admin` (routes d'administration, HTTP Basic) ; sans valeur, ces routes sont fermées |
@@ -164,7 +161,7 @@ docker run --rm -v "$PWD:/app" -w /app   -v /var/run/docker.sock:/var/run/docker
 ## Docker / production
 
 À chaque push sur `main` dont les tests passent, la CI publie l'image sur GitHub Container Registry, pour
-`linux/amd64` et `linux/arm64` (instances ARM comme Oracle Ampere) :
+`linux/amd64` et `linux/arm64` :
 
 | Image | Contenu |
 |---|---|
@@ -182,66 +179,8 @@ docker compose pull api && docker compose up -d api
 Pour revenir à une version précédente, remplacer `latest` par l'étiquette `sha-<commit>` voulue dans le Compose,
 puis relancer la même commande. Construire l'image en local reste possible : `docker build -t coloc-api .`
 
-Exemple de services pour le Compose du frontend (`../coloc/compose.yaml`) :
+La production tourne depuis le repo privé [coloc-deploy](https://github.com/Rhaven3/coloc-deploy) : Compose avec
+Caddy (HTTPS), le frontend, cette image et PostgreSQL. Le HTTPS est obligatoire : le cookie d'accès est `Secure`.
 
-```yaml
-services:
-  api:
-    image: ghcr.io/rhaven3/colocapi-v2:latest
-    environment:
-      DATABASE_URL: jdbc:postgresql://db:5432/coloc
-      DATABASE_USERNAME: coloc
-      DATABASE_PASSWORD: ${DB_PASSWORD}
-      COLOC_ACCESS_CODE: ${ACCESS_CODE}         # long et aléatoire (ex. openssl rand -base64 24) : lien d'invitation
-      COLOC_ADMIN_PASSWORD: ${ADMIN_PASSWORD}   # long et aléatoire : l'API est exposée sur Internet
-    volumes:
-      # Ancien volume de l'API Node.js : importé dans PostgreSQL au premier démarrage, puis inutile
-      - coloc-api-data:/app/data:ro
-    depends_on:
-      db:
-        condition: service_healthy
-
-  db:
-    image: postgres:18-alpine
-    environment:
-      POSTGRES_DB: coloc
-      POSTGRES_USER: coloc
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-    volumes:
-      - coloc-db:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U coloc -d coloc"]
-      interval: 5s
-      retries: 10
-
-volumes:
-  coloc-api-data:
-    external: true   # volume existant de l'ancien backend
-  coloc-db:
-```
-
-Le conteneur tourne avec l'UID 1000 (comme l'utilisateur `node` de l'ancien backend), l'ancien volume reste donc
-lisible. Une fois l'import vérifié, le montage `/app/data` peut être retiré. La sonde de santé Docker utilise
-`/actuator/health`, qui vérifie aussi la connexion à PostgreSQL (`/healthz` reste disponible).
-
-### Premier déploiement (migration depuis l'ancien backend)
-
-Sur le serveur, dans le dossier du Compose du frontend :
-
-1. **Sauvegarder l'ancien volume** avant toute chose :
-   ```bash
-   docker run --rm -v coloc-api-data:/data -v "$PWD":/backup alpine tar czf /backup/coloc-api-data.tar.gz -C /data .
-   ```
-2. **Adapter le Compose** comme dans l'exemple ci-dessus : `image: ghcr.io/rhaven3/colocapi-v2:latest` à la place
-   de `build: ../colocapi-v2`, service `db` PostgreSQL, ancien volume monté sur `/app/data` en lecture seule.
-3. **Démarrer** et suivre les logs :
-   ```bash
-   docker compose pull && docker compose up -d
-   docker compose logs -f api
-   ```
-   L'import doit apparaître (`Import des données de l'ancien backend depuis /app/data`). Si le log indique
-   `Base vide : …`, l'ancien volume n'est pas monté : corriger le Compose et redémarrer, la base étant restée vide
-   l'import se fera au démarrage suivant.
-4. **Vérifier** dans l'appli que les colocataires, tâches, produits et tickets sont bien là.
-5. **Nettoyer** une fois l'import vérifié : retirer le montage `/app/data` et le volume `coloc-api-data` du Compose
-   (garder l'archive de sauvegarde).
+Le conteneur tourne avec un utilisateur non root (UID 1000). La sonde de santé Docker utilise `/actuator/health`,
+qui vérifie aussi la connexion à PostgreSQL (`/healthz` reste disponible).
