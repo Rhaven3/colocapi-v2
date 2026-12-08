@@ -9,7 +9,8 @@ services:
       POSTGRES_USER: coloc
       POSTGRES_PASSWORD: coloc
     ports:
-      - "5432:5432"
+      # 5433 sur la machine : le 5432 est souvent déjà pris par un autre PostgreSQL local
+      - "5433:5432"
     volumes:
       - coloc-db:/var/lib/postgresql
 
