@@ -1,5 +1,7 @@
 package fr.coloc.api.features.task.models;
 
+import java.time.Instant;
+
 import fr.coloc.api.common.persistence.AssignedIdEntity;
 import fr.coloc.api.features.roommate.models.RoommateEntity;
 import jakarta.persistence.Entity;
@@ -34,6 +36,8 @@ public class TaskEntity extends AssignedIdEntity<Integer> {
 
     private boolean done;
 
+    private @Nullable Instant dueFrom;
+
     protected TaskEntity() {}
 
     public TaskEntity(
@@ -59,6 +63,17 @@ public class TaskEntity extends AssignedIdEntity<Integer> {
 
     public void assignTo(RoommateEntity roommate) {
         this.assignee = roommate;
+    }
+
+    /**
+     * Passe la tâche à un autre colocataire, non faite.
+     *
+     * @param dueFrom instant à partir duquel elle est à faire, {@code null} pour dès maintenant
+     */
+    public void handOver(RoommateEntity next, @Nullable Instant dueFrom) {
+        this.assignee = next;
+        this.done = false;
+        this.dueFrom = dueFrom;
     }
 
     /** Remplace la définition de la tâche ; son état {@code done} est conservé. */
@@ -102,5 +117,9 @@ public class TaskEntity extends AssignedIdEntity<Integer> {
 
     public boolean isDone() {
         return done;
+    }
+
+    public @Nullable Instant getDueFrom() {
+        return dueFrom;
     }
 }

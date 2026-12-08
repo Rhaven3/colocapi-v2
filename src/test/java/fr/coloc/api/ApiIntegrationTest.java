@@ -15,7 +15,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.Objects;
 
 import fr.coloc.api.bootstrap.DataSeeder;
@@ -32,6 +34,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.support.CronExpression;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import tools.jackson.databind.JsonNode;
@@ -838,6 +841,49 @@ class ApiIntegrationTest {
             Task task7 = taskService.findById(7);
             assertThat(task7.done()).isFalse();
             assertThat(task7.assigneeId()).isEqualTo(1);
+        }
+
+        /**
+         * Passée au suivant avant la réinitialisation, une tâche hebdo n'est à faire qu'à partir de la prochaine
+         * réinitialisation (lundi 7h) : le suivant n'a pas à la refaire dans la semaine en cours.
+         */
+        @Test
+        void rotationMakesTheTaskDueFromTheNextReset() throws Exception {
+            mvc.perform(get("/api/tasks/10")).andExpect(jsonPath("$.dueFrom").isEmpty());
+            mvc.perform(patch("/api/tasks/10")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"done\":true}"));
+
+            String body = mvc.perform(post("/api/tasks/10/rotation"))
+                    .andExpect(status().isOk())
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString();
+
+            Instant nextMonday = Objects.requireNonNull(
+                            CronExpression.parse("0 0 7 * * MON").next(ZonedDateTime.now(clock)))
+                    .toInstant();
+            assertThat(Instant.parse(jsonMapper.readTree(body).get("dueFrom").asString()))
+                    .isEqualTo(nextMonday);
+        }
+
+        /** Faite en avance par le suivant, la tâche tourne à la réinitialisation, qui ouvre une nouvelle période. */
+        @Test
+        void scheduledResetMakesTheTaskDueNow() throws Exception {
+            mvc.perform(patch("/api/tasks/10")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"done\":true}"));
+            mvc.perform(post("/api/tasks/10/rotation"))
+                    .andExpect(jsonPath("$.dueFrom").isNotEmpty());
+            mvc.perform(patch("/api/tasks/10")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"done\":true}"));
+
+            taskService.resetTasks(Recurrence.WEEKLY);
+
+            Task task10 = taskService.findById(10);
+            assertThat(task10.dueFrom()).isNull();
+            assertThat(task10.assigneeId()).isEqualTo(1); // 2 -> 3 (rotation) -> 1 (réinitialisation)
         }
 
         @Test

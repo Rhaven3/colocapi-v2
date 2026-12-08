@@ -1,5 +1,8 @@
 package fr.coloc.api.features.task;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZonedDateTime;
 import java.util.List;
 
 import fr.coloc.api.common.error.NotFoundException;
@@ -10,6 +13,7 @@ import fr.coloc.api.features.task.models.Task;
 import fr.coloc.api.features.task.models.TaskDefinitionRequest;
 import fr.coloc.api.features.task.models.TaskEntity;
 import fr.coloc.api.features.task.models.UpdateTaskRequest;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
@@ -25,10 +29,12 @@ public class TaskService {
 
     private final TaskRepository repository;
     private final RoommateService roommateService;
+    private final Clock clock;
 
-    public TaskService(TaskRepository repository, RoommateService roommateService) {
+    public TaskService(TaskRepository repository, RoommateService roommateService, Clock clock) {
         this.repository = repository;
         this.roommateService = roommateService;
+        this.clock = clock;
     }
 
     public List<Task> findAll() {
@@ -109,12 +115,13 @@ public class TaskService {
     public void resetTasks(Recurrence recurrence) {
         List<TaskEntity> doneTasks = repository.findByRecurrenceAndDoneTrue(recurrence);
         log.info("Réinitialisation des tâches {} : {} tâche(s) faite(s)", recurrence, doneTasks.size());
-        rotate(doneTasks);
+        rotate(doneTasks, null);
     }
 
     /**
      * Passe une tâche faite au colocataire suivant sans attendre la réinitialisation planifiée : elle est remise à
-     * « non faite » et assignée au suivant dans l'ordre de rotation.
+     * « non faite » et assignée au suivant dans l'ordre de rotation. Elle n'est à faire qu'à partir de la prochaine
+     * réinitialisation de sa récurrence ({@code dueFrom}) : le suivant n'a pas à la refaire dans la période en cours.
      *
      * @throws TaskNotDoneException si la tâche n'est pas faite (422)
      */
@@ -124,11 +131,12 @@ public class TaskService {
         if (!task.isDone()) {
             throw new TaskNotDoneException(id);
         }
-        rotate(List.of(task));
+        Instant dueFrom = TaskCalendar.nextReset(task.getRecurrence(), ZonedDateTime.now(clock));
+        rotate(List.of(task), dueFrom);
         return Task.from(task);
     }
 
-    private void rotate(List<TaskEntity> doneTasks) {
+    private void rotate(List<TaskEntity> doneTasks, @Nullable Instant dueFrom) {
         if (doneTasks.isEmpty()) {
             return;
         }
@@ -139,8 +147,7 @@ public class TaskService {
         }
         for (TaskEntity task : doneTasks) {
             int next = nextAssignee(task.getAssignee().getId(), roommateIds);
-            task.setDone(false);
-            task.assignTo(roommateService.getReference(next));
+            task.handOver(roommateService.getReference(next), dueFrom);
             log.info("Tâche n°{} réinitialisée et assignée au colocataire n°{}", task.getId(), next);
         }
     }
