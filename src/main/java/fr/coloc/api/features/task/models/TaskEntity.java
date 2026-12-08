@@ -68,9 +68,9 @@ public class TaskEntity extends AssignedIdEntity<Integer> {
     /**
      * Passe la tâche à un autre colocataire, non faite.
      *
-     * @param dueFrom instant à partir duquel elle est à faire, {@code null} pour dès maintenant
+     * @param dueFrom instant à partir duquel elle est à faire
      */
-    public void handOver(RoommateEntity next, @Nullable Instant dueFrom) {
+    public void handOver(RoommateEntity next, Instant dueFrom) {
         this.assignee = next;
         this.done = false;
         this.dueFrom = dueFrom;

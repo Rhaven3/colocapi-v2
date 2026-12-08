@@ -3,6 +3,7 @@ package fr.coloc.api.features.task;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import fr.coloc.api.common.error.NotFoundException;
@@ -13,7 +14,6 @@ import fr.coloc.api.features.task.models.Task;
 import fr.coloc.api.features.task.models.TaskDefinitionRequest;
 import fr.coloc.api.features.task.models.TaskEntity;
 import fr.coloc.api.features.task.models.UpdateTaskRequest;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
@@ -38,11 +38,11 @@ public class TaskService {
     }
 
     public List<Task> findAll() {
-        return repository.findAll(Sort.by("id")).stream().map(Task::from).toList();
+        return repository.findAll(Sort.by("id")).stream().map(this::toTask).toList();
     }
 
     public Task findById(int id) {
-        return Task.from(getTask(id));
+        return toTask(getTask(id));
     }
 
     /**
@@ -60,7 +60,7 @@ public class TaskService {
                 request.preferredDayOfWeek(),
                 roommateService.getReference(request.assigneeId()),
                 false);
-        return Task.from(repository.save(task));
+        return toTask(repository.save(task));
     }
 
     /**
@@ -78,7 +78,7 @@ public class TaskService {
                 request.recurrence(),
                 request.preferredDayOfWeek(),
                 roommateService.getReference(request.assigneeId()));
-        return Task.from(task);
+        return toTask(task);
     }
 
     @Transactional
@@ -104,18 +104,19 @@ public class TaskService {
         if (done != null) {
             task.setDone(done);
         }
-        return Task.from(task);
+        return toTask(task);
     }
 
     /**
-     * Pour chaque tâche faite ayant la récurrence donnée : la remet à « non faite » et l'assigne au
-     * colocataire suivant. Les tâches non faites gardent leur assignation.
+     * Pour chaque tâche faite ayant la récurrence donnée : la remet à « non faite », à faire dès maintenant, et
+     * l'assigne au colocataire suivant. Les tâches non faites gardent leur assignation et leur {@code dueFrom} : leur
+     * retard continue de courir.
      */
     @Transactional
     public void resetTasks(Recurrence recurrence) {
         List<TaskEntity> doneTasks = repository.findByRecurrenceAndDoneTrue(recurrence);
         log.info("Réinitialisation des tâches {} : {} tâche(s) faite(s)", recurrence, doneTasks.size());
-        rotate(doneTasks, null);
+        rotate(doneTasks, clock.instant().truncatedTo(ChronoUnit.MILLIS));
     }
 
     /**
@@ -133,10 +134,10 @@ public class TaskService {
         }
         Instant dueFrom = TaskCalendar.nextReset(task.getRecurrence(), ZonedDateTime.now(clock));
         rotate(List.of(task), dueFrom);
-        return Task.from(task);
+        return toTask(task);
     }
 
-    private void rotate(List<TaskEntity> doneTasks, @Nullable Instant dueFrom) {
+    private void rotate(List<TaskEntity> doneTasks, Instant dueFrom) {
         if (doneTasks.isEmpty()) {
             return;
         }
@@ -188,5 +189,17 @@ public class TaskService {
 
     private TaskEntity getTask(int id) {
         return repository.findById(id).orElseThrow(() -> new NotFoundException("Tâche n°" + id + " introuvable"));
+    }
+
+    /**
+     * DTO de la tâche, avec le jour où la faire : dans la période qui commence à son {@code dueFrom}, ou dans la
+     * période en cours si elle n'a jamais été passée au suivant.
+     */
+    private Task toTask(TaskEntity task) {
+        ZonedDateTime now = ZonedDateTime.now(clock);
+        Instant dueFrom = task.getDueFrom();
+        ZonedDateTime start =
+                dueFrom != null ? dueFrom.atZone(now.getZone()) : TaskCalendar.previousReset(task.getRecurrence(), now);
+        return Task.from(task, TaskCalendar.dueOn(task.getRecurrence(), task.getPreferredDayOfWeek(), start));
     }
 }

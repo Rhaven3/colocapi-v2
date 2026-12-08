@@ -15,9 +15,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 import java.util.Objects;
 
 import fr.coloc.api.bootstrap.DataSeeder;
@@ -867,7 +870,10 @@ class ApiIntegrationTest {
                     .isEqualTo(nextMonday);
         }
 
-        /** Faite en avance par le suivant, la tâche tourne à la réinitialisation, qui ouvre une nouvelle période. */
+        /**
+         * Faite en avance par le suivant, la tâche tourne à la réinitialisation, qui ouvre une nouvelle période : elle
+         * est à faire à partir de cette réinitialisation, que garde {@code dueFrom} pour compter un éventuel retard.
+         */
         @Test
         void scheduledResetMakesTheTaskDueNow() throws Exception {
             mvc.perform(patch("/api/tasks/10")
@@ -879,11 +885,50 @@ class ApiIntegrationTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"done\":true}"));
 
+            Instant before = clock.instant().truncatedTo(ChronoUnit.MILLIS);
             taskService.resetTasks(Recurrence.WEEKLY);
 
             Task task10 = taskService.findById(10);
-            assertThat(task10.dueFrom()).isNull();
+            assertThat(task10.dueFrom()).isBetween(before, clock.instant());
             assertThat(task10.assigneeId()).isEqualTo(1); // 2 -> 3 (rotation) -> 1 (réinitialisation)
+        }
+
+        /** Hebdo du samedi passée au suivant en avance : à faire le samedi de la semaine où elle est à faire. */
+        @Test
+        void dueOnIsThePreferredDayOfThePeriodTheTaskIsDueFrom() throws Exception {
+            mvc.perform(post("/api/tasks")
+                    .with(admin())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(NEW_TASK));
+            mvc.perform(patch("/api/tasks/11")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"done\":true}"));
+
+            ZonedDateTime nextMonday =
+                    Objects.requireNonNull(CronExpression.parse("0 0 7 * * MON").next(ZonedDateTime.now(clock)));
+            mvc.perform(post("/api/tasks/11/rotation"))
+                    .andExpect(jsonPath("$.dueOn")
+                            .value(nextMonday.toLocalDate().plusDays(5).toString()));
+        }
+
+        /** Jamais passée au suivant ({@code dueFrom} vide) : à faire dans la période en cours. */
+        @Test
+        void taskNeverHandedOverIsDueInTheCurrentPeriod() throws Exception {
+            ZonedDateTime now = ZonedDateTime.now(clock);
+            ZonedDateTime monday = now.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                    .truncatedTo(ChronoUnit.DAYS)
+                    .withHour(7);
+            if (monday.isAfter(now)) {
+                monday = monday.minusWeeks(1);
+            }
+
+            mvc.perform(post("/api/tasks")
+                            .with(admin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(NEW_TASK))
+                    .andExpect(jsonPath("$.dueFrom").isEmpty())
+                    .andExpect(jsonPath("$.dueOn")
+                            .value(monday.toLocalDate().plusDays(5).toString()));
         }
 
         @Test

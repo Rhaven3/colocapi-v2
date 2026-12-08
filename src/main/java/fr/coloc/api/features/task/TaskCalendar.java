@@ -1,10 +1,14 @@
 package fr.coloc.api.features.task;
 
+import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZonedDateTime;
+import java.time.temporal.TemporalAdjusters;
 import java.util.Objects;
 
 import fr.coloc.api.features.task.models.Recurrence;
+import org.jspecify.annotations.Nullable;
 import org.springframework.scheduling.support.CronExpression;
 
 /**
@@ -43,6 +47,49 @@ final class TaskCalendar {
             case QUARTERLY -> next(QUARTERLY_CRON, now);
         };
         return next.toInstant();
+    }
+
+    /**
+     * Dernière réinitialisation planifiée des tâches de cette récurrence, au plus tard à {@code now} : le début de la
+     * période en cours.
+     */
+    static ZonedDateTime previousReset(Recurrence recurrence, ZonedDateTime now) {
+        ZonedDateTime previous = now.minusDays(longestPeriodInDays(recurrence));
+        ZonedDateTime next = next(previous, recurrence);
+        while (!next.isAfter(now)) {
+            previous = next;
+            next = next(previous, recurrence);
+        }
+        return previous;
+    }
+
+    /** Durée maximale d'une période, en jours (un jour de plus pour les changements d'heure). */
+    private static int longestPeriodInDays(Recurrence recurrence) {
+        return switch (recurrence) {
+            case DAILY -> 2;
+            case WEEKLY -> 8;
+            case BIWEEKLY -> 15;
+            case MONTHLY -> 32;
+            case QUARTERLY -> 93;
+        };
+    }
+
+    private static ZonedDateTime next(ZonedDateTime after, Recurrence recurrence) {
+        return nextReset(recurrence, after).atZone(after.getZone());
+    }
+
+    /**
+     * Jour où faire une tâche à faire à partir de {@code start} (début de sa période) : son jour suggéré dans la
+     * période, sinon le dernier jour de la période. Une tâche quotidienne est à faire le jour même.
+     *
+     * @param preferredDayOfWeek jour suggéré, 1 = lundi … 7 = dimanche
+     */
+    static LocalDate dueOn(Recurrence recurrence, @Nullable Integer preferredDayOfWeek, ZonedDateTime start) {
+        if (preferredDayOfWeek == null || recurrence == Recurrence.DAILY) {
+            return LocalDate.ofInstant(nextReset(recurrence, start), start.getZone())
+                    .minusDays(1);
+        }
+        return start.toLocalDate().with(TemporalAdjusters.nextOrSame(DayOfWeek.of(preferredDayOfWeek)));
     }
 
     private static ZonedDateTime next(String cron, ZonedDateTime now) {
