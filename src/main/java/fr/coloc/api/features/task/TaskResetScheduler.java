@@ -37,13 +37,13 @@ public class TaskResetScheduler {
     }
 
     /** Tous les jours à 6h. */
-    @Scheduled(cron = "0 0 6 * * *", zone = ZONE)
+    @Scheduled(cron = TaskCalendar.DAILY_CRON, zone = ZONE)
     void daily() {
         taskService.resetTasks(Recurrence.DAILY);
     }
 
     /** Tous les lundis à 7h ; les tâches bi-hebdo une semaine sur deux. */
-    @Scheduled(cron = "0 0 7 * * MON", zone = ZONE)
+    @Scheduled(cron = TaskCalendar.WEEKLY_CRON, zone = ZONE)
     void weekly() {
         taskService.resetTasks(Recurrence.WEEKLY);
         if (isBiweeklyWeek(LocalDate.now(clock))) {
@@ -52,13 +52,13 @@ public class TaskResetScheduler {
     }
 
     /** Le 1er de chaque mois à 1h. */
-    @Scheduled(cron = "0 0 1 1 * *", zone = ZONE)
+    @Scheduled(cron = TaskCalendar.MONTHLY_CRON, zone = ZONE)
     void monthly() {
         taskService.resetTasks(Recurrence.MONTHLY);
     }
 
     /** Le 1er janvier, avril, juillet et octobre à 1h. */
-    @Scheduled(cron = "0 0 1 1 */3 *", zone = ZONE)
+    @Scheduled(cron = TaskCalendar.QUARTERLY_CRON, zone = ZONE)
     void quarterly() {
         taskService.resetTasks(Recurrence.QUARTERLY);
     }
