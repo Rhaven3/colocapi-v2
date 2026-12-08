@@ -110,7 +110,7 @@ le fuseau de la JVM ou du conteneur. Ce fuseau définit aussi les jours des filt
 
 | Variable                  | Défaut                                    | Rôle                                         |
 |---------------------------|-------------------------------------------|----------------------------------------------|
-| `DATABASE_URL`            | `jdbc:postgresql://localhost:5432/coloc`  | URL JDBC de PostgreSQL                       |
+| `DATABASE_URL`            | `jdbc:postgresql://localhost:5433/coloc`  | URL JDBC de PostgreSQL                       |
 | `DATABASE_USERNAME`       | `coloc`                                   | utilisateur PostgreSQL                       |
 | `DATABASE_PASSWORD`       | `coloc`                                   | mot de passe PostgreSQL                      |
 | `COLOC_TIME_ZONE`         | `Europe/Paris`                            | fuseau des tâches planifiées et des filtres par date |
@@ -149,7 +149,7 @@ GitHub Actions (`.github/workflows/ci.yml`) s'exécute à chaque push, sur toute
 Dependabot (`.github/dependabot.yml`) propose chaque semaine les mises à jour de Maven, des images Docker et des
 actions GitHub. Les versions majeures de Java et de PostgreSQL ne sont pas proposées : elles se font à la main.
 
-`spring-boot:run` démarre et configure automatiquement la base de `compose.yaml` (port 5432,
+`spring-boot:run` démarre et configure automatiquement la base de `compose.yaml` (port 5433,
 utilisateur/mot de passe `coloc`) et active le profil `dev` (`application-dev.properties`), qui remplit une base
 vide avec les données de départ. Depuis un IDE, lancer `ColocapiApplication` avec le profil `dev`. Les tests utilisent un PostgreSQL éphémère lancé par Testcontainers.
 
