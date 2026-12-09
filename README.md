@@ -72,7 +72,7 @@ src/main/java/fr/coloc/api
 │   └── web/         /healthz, pagination
 ├── bootstrap/       initialisation de la base (données de départ)
 └── features/
-    └── <feature>/   roommate, product, receipt, task, reminder
+    └── <feature>/   roommate, product, receipt, task, reminder, notification
         ├── *Controller, *Service, *Repository, exceptions et tâches planifiées de la feature
         └── models/  entités JPA (*Entity), DTO de réponse, DTO de requête (*Request), enums
 src/main/resources
@@ -117,9 +117,37 @@ le fuseau de la JVM ou du conteneur. Ce fuseau définit aussi les jours des filt
 | `COLOC_SEED_EMPTY_DATABASE` | `false` (`true` avec le profil `dev`)   | données de départ dans une base vide         |
 | `COLOC_ACCESS_CODE`       | aucun (`coloc` avec le profil `dev`)      | code d'accès des colocataires (lien d'invitation) ; sans valeur, l'API est fermée. Le changer (départ d'un colocataire) invalide tous les cookies : chacun rouvre le nouveau lien |
 | `COLOC_ADMIN_PASSWORD`    | aucun (`admin` avec le profil `dev`)      | mot de passe du compte `admin` (routes d'administration, HTTP Basic) ; sans valeur, ces routes sont fermées |
+| `COLOC_VAPID_PUBLIC_KEY`  | aucune                                    | clé publique VAPID des notifications Web Push ; sans les trois variables VAPID, les notifications sont désactivées (voir [Notifications](#notifications)) |
+| `COLOC_VAPID_PRIVATE_KEY` | aucune                                    | clé privée VAPID, **secrète**                |
+| `COLOC_VAPID_SUBJECT`     | aucun                                     | contact du serveur pour les services de push : `mailto:…` ou `https://…` |
+| `COLOC_NOTIFICATIONS_QUIET_START` | `20:00`                           | début de la plage calme (fuseau de la coloc) : les notifications sont retenues |
+| `COLOC_NOTIFICATIONS_SEND_TIME`   | `10:00`                           | fin de la plage calme : les notifications retenues sont envoyées |
 | `PORT`                    | `3000`                                    | port HTTP                                    |
 | `HOST`                    | `0.0.0.0`                                 | adresse d'écoute                             |
 | `API_DOCS_ENABLED`        | `true`                                    | active Swagger UI et `/v3/api-docs`          |
+
+## Notifications
+
+Les notifications Web Push arrivent sur les appareils abonnés, même application fermée.
+
+- **Clés VAPID** : elles identifient le serveur auprès des services de push (Google, Apple, Mozilla, Microsoft).
+  Les générer une seule fois, puis les garder : en changer désabonne tous les appareils.
+
+  ```bash
+  npx web-push generate-vapid-keys
+  ```
+
+  Sans clés, l'API démarre normalement, les notifications sont désactivées (`GET /api/notifications/vapid-public-key`
+  répond `503`). Des clés incomplètes ou invalides empêchent le démarrage.
+- **Modèle de confiance** : comme le reste de l'API, l'abonnement repose sur le cookie partagé de la coloc. Le
+  colocataire est celui choisi sur l'appareil (« je suis … »), **sans vérification** : tout détenteur du lien
+  d'invitation peut s'abonner au nom de n'importe quel colocataire, et donc recevoir ses notifications.
+- **Services de push** : seuls les endpoints `https` des services de push des navigateurs sont acceptés, pour que le
+  serveur n'envoie jamais de requête vers une autre adresse.
+- **Plage calme** : de 20 h à 10 h (fuseau de la coloc), les notifications sont retenues, puis envoyées à 10 h. Une
+  notification de même sujet (`topic`) remplace celle qui attendait.
+- **Envoi** : en arrière-plan ; une panne du service de push ne fait jamais échouer une requête. Un abonnement que le
+  service de push ne connaît plus (`404`, `410`) est supprimé.
 
 ## Développement
 
