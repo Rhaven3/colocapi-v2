@@ -25,3 +25,8 @@ create table pending_notification (
     ttl_seconds integer       not null check (ttl_seconds > 0),
     created_at  timestamptz   not null
 );
+
+-- une seule notification retenue par destinataire (0 : toute la coloc) et par topic : la plus récente remplace
+-- l'ancienne, même quand deux requêtes la retiennent en même temps
+create unique index pending_notification_recipient_topic_uidx
+    on pending_notification (coalesce(roommate_id, 0), topic) where topic is not null;

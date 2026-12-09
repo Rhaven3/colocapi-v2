@@ -50,17 +50,6 @@ public class PendingNotificationEntity extends AssignedIdEntity<UUID> {
         this.createdAt = createdAt;
     }
 
-    /** Une notification plus récente de même topic remplace celle-ci. */
-    public void replaceWith(Notification notification, Instant createdAt) {
-        this.title = notification.title();
-        this.body = notification.body();
-        this.url = notification.url();
-        this.tag = notification.tag();
-        this.topic = notification.topic();
-        this.ttlSeconds = Math.toIntExact(notification.ttl().toSeconds());
-        this.createdAt = createdAt;
-    }
-
     @Override
     public UUID getId() {
         return id;

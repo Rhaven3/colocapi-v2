@@ -1,6 +1,7 @@
 package fr.coloc.api.features.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.timeout;
@@ -18,9 +19,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.BooleanSupplier;
 
 import fr.coloc.api.ColocAccessTestConfiguration;
@@ -41,6 +46,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -97,6 +103,13 @@ class NotificationDeliveryTest {
 
     @Autowired
     NotificationService notificationService;
+
+    @Autowired
+    TransactionTemplate transaction;
+
+    /** La tâche planifiée réelle tournerait avec l'horloge du test, en même temps que les appels explicites. */
+    @MockitoBean
+    PendingNotificationScheduler scheduler;
 
     @MockitoBean
     PushSender pushSender;
@@ -354,5 +367,61 @@ class NotificationDeliveryTest {
                         .content("{\"endpoint\": \"https://fcm.googleapis.com/fcm/send/inconnu\"}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.type").value("urn:coloc:problem:not-found"));
+    }
+
+    /** Le colocataire a pu partir entre l'action et sa notification : la requête métier n'échoue jamais. */
+    @Test
+    void notifyingAnUnknownRoommateDoesNotFailTheCallerTransaction() {
+        at(21, 0);
+        assertThatCode(() ->
+                        transaction.executeWithoutResult(status -> notificationService.notifyRoommate(99, LOW_STOCK)))
+                .doesNotThrowAnyException();
+        at(14, 0);
+        assertThatCode(() ->
+                        transaction.executeWithoutResult(status -> notificationService.notifyRoommate(99, LOW_STOCK)))
+                .doesNotThrowAnyException();
+
+        assertThat(count("pending_notification")).isZero();
+    }
+
+    @Test
+    void concurrentHeldNotificationsOfTheSameTopicStayOne() throws Exception {
+        at(21, 0);
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        try {
+            for (int round = 0; round < 5; round++) {
+                jdbcTemplate.update("delete from pending_notification");
+                List<Future<?>> calls = new ArrayList<>();
+                for (int i = 0; i < 8; i++) {
+                    calls.add(pool.submit(() -> notificationService.notifyAll(LOW_STOCK)));
+                }
+                for (Future<?> call : calls) {
+                    call.get();
+                }
+                notificationService.notifyAll(LOW_STOCK);
+
+                assertThat(count("pending_notification")).isEqualTo(1);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /** Une notification retenue devenue invalide est abandonnée, sans bloquer ni renvoyer les autres. */
+    @Test
+    void anInvalidHeldNotificationIsDroppedWithoutResendingTheOthers() throws Exception {
+        subscribe(1);
+        at(21, 0);
+        notificationService.notifyRoommate(1, LOW_STOCK);
+        jdbcTemplate.update("insert into pending_notification (id, roommate_id, title, url, ttl_seconds, created_at)"
+                + " values (gen_random_uuid(), 1, 'Ancienne', 'https://ailleurs.example.com', 60, now())");
+
+        at(10, 0);
+        notificationService.sendPending();
+        notificationService.sendPending();
+
+        sent(1);
+        verify(pushSender, after(300).times(1)).send(any());
+        assertThat(count("pending_notification")).isZero();
     }
 }
