@@ -2,6 +2,7 @@ package fr.coloc.api.features.notification;
 
 import fr.coloc.api.features.notification.models.CreatePushSubscriptionRequest;
 import fr.coloc.api.features.notification.models.NotificationSubscription;
+import fr.coloc.api.features.notification.models.TestPushSubscriptionRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -26,9 +27,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class PushSubscriptionController {
 
     private final PushSubscriptionService service;
+    private final NotificationService notificationService;
 
-    public PushSubscriptionController(PushSubscriptionService service) {
+    public PushSubscriptionController(PushSubscriptionService service, NotificationService notificationService) {
         this.service = service;
+        this.notificationService = notificationService;
     }
 
     // pas d'en-tête Location (exception aux conventions) : un abonnement n'a pas de route GET, l'appareil ne
@@ -56,5 +59,19 @@ public class PushSubscriptionController {
             @Parameter(description = "Endpoint de l'abonnement du navigateur") @RequestParam String endpoint) {
         service.unsubscribe(endpoint);
         return ResponseEntity.noContent().build();
+    }
+
+    @Operation(
+            summary = "Envoie une notification de test à un appareil",
+            description = "Envoyée tout de suite, même pendant la plage calme, en arrière-plan : la réponse ne dit"
+                    + " pas si l'appareil l'a reçue.")
+    @ApiResponse(responseCode = "202", description = "Notification de test en cours d'envoi")
+    @ApiResponse(responseCode = "400", description = "Corps invalide")
+    @ApiResponse(responseCode = "404", description = "Appareil non abonné")
+    @ApiResponse(responseCode = "503", description = "Notifications non configurées sur ce serveur")
+    @PostMapping("/test")
+    public ResponseEntity<Void> sendTest(@Valid @RequestBody TestPushSubscriptionRequest request) {
+        notificationService.sendTest(request.endpoint());
+        return ResponseEntity.accepted().build();
     }
 }

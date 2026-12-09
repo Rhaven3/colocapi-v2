@@ -12,3 +12,16 @@ create table push_subscription (
 );
 
 create index push_subscription_roommate_id_idx on push_subscription (roommate_id);
+
+-- Notifications retenues pendant la plage calme (le soir et la nuit), envoyées à sa fin.
+create table pending_notification (
+    id          uuid          primary key,
+    roommate_id integer       references roommate (id) on delete cascade, -- null : toute la coloc
+    title       varchar(200)  not null,
+    body        varchar(1000),
+    url         varchar(500)  not null,
+    tag         varchar(100),
+    topic       varchar(32),
+    ttl_seconds integer       not null check (ttl_seconds > 0),
+    created_at  timestamptz   not null
+);

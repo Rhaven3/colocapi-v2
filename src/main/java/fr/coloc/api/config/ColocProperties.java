@@ -1,5 +1,6 @@
 package fr.coloc.api.config;
 
+import java.time.LocalTime;
 import java.time.ZoneId;
 
 import org.jspecify.annotations.Nullable;
@@ -21,6 +22,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *                        ouvre l'API ; {@code null} pour fermer l'API à tout le monde
  *                        (variable d'environnement {@code COLOC_ACCESS_CODE})
  * @param vapid           clés VAPID des notifications Web Push ; {@code null} pour les désactiver
+ * @param notifications   plage calme des notifications
  */
 @ConfigurationProperties(prefix = "coloc")
 public record ColocProperties(
@@ -28,7 +30,19 @@ public record ColocProperties(
         boolean seedEmptyDatabase,
         @Nullable String adminPassword,
         @Nullable String accessCode,
-        @Nullable Vapid vapid) {
+        @Nullable Vapid vapid,
+        Notifications notifications) {
+
+    /**
+     * Plage calme : de {@code quietStart} à {@code sendTime}, dans le fuseau de la coloc, les notifications sont
+     * retenues puis envoyées à {@code sendTime}.
+     *
+     * @param sendTime   fin de la plage calme (variable d'environnement {@code COLOC_NOTIFICATIONS_SEND_TIME},
+     *                   {@code 10:00} par défaut)
+     * @param quietStart début de la plage calme (variable d'environnement {@code COLOC_NOTIFICATIONS_QUIET_START},
+     *                   {@code 20:00} par défaut)
+     */
+    public record Notifications(LocalTime sendTime, LocalTime quietStart) {}
 
     /**
      * Clés VAPID (RFC 8292) qui identifient le serveur auprès des services de push, au format de

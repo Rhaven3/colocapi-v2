@@ -24,6 +24,7 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.Objects;
 
 import fr.coloc.api.bootstrap.DataSeeder;
+import fr.coloc.api.features.notification.VapidTestKeys;
 import fr.coloc.api.features.task.TaskService;
 import fr.coloc.api.features.task.models.Recurrence;
 import fr.coloc.api.features.task.models.Task;
@@ -48,21 +49,15 @@ import tools.jackson.databind.json.JsonMapper;
         properties = {
             "coloc.admin-password=" + ApiIntegrationTest.ADMIN_PASSWORD,
             "coloc.access-code=" + ColocAccessTestConfiguration.ACCESS_CODE,
-            "coloc.vapid.public-key=" + ApiIntegrationTest.VAPID_PUBLIC_KEY,
-            "coloc.vapid.private-key=" + ApiIntegrationTest.VAPID_PRIVATE_KEY,
-            "coloc.vapid.subject=mailto:coloc@example.com"
+            "coloc.vapid.public-key=" + VapidTestKeys.PUBLIC_KEY,
+            "coloc.vapid.private-key=" + VapidTestKeys.PRIVATE_KEY,
+            "coloc.vapid.subject=" + VapidTestKeys.SUBJECT
         })
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, ColocAccessTestConfiguration.class})
 class ApiIntegrationTest {
 
     static final String ADMIN_PASSWORD = "mot-de-passe-de-test";
-
-    /** Clés VAPID générées pour les tests uniquement. */
-    static final String VAPID_PUBLIC_KEY =
-            "BK7fmCfoxavYdessYuphtneMKMJBkFJVoLOah3Tr5ZrEkwTR9TjGGlOa_x8rpYMhS-fhogQ4XR_TR-8IXL2Y57A";
-
-    static final String VAPID_PRIVATE_KEY = "D7DMvaUnwoQhH_Vqn1Ziyp2nykojWL5D3j68nqId5bI";
 
     @Autowired
     MockMvc mvc;
@@ -1112,7 +1107,7 @@ class ApiIntegrationTest {
         void vapidPublicKeyIsTheConfiguredOne() throws Exception {
             mvc.perform(get("/api/notifications/vapid-public-key"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.publicKey").value(VAPID_PUBLIC_KEY));
+                    .andExpect(jsonPath("$.publicKey").value(VapidTestKeys.PUBLIC_KEY));
         }
 
         @Test

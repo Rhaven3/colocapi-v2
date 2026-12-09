@@ -1,5 +1,7 @@
 package fr.coloc.api.features.notification;
 
+import java.time.Duration;
+
 import fr.coloc.api.config.ColocProperties;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -25,5 +27,10 @@ class NotificationConfig {
                     + " COLOC_VAPID_SUBJECT ne sont pas configurées");
         }
         return keys;
+    }
+
+    @Bean
+    PushSender pushSender() {
+        return new HttpPushSender(Duration.ofSeconds(10));
     }
 }
