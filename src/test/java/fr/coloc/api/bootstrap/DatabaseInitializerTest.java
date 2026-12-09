@@ -5,6 +5,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalTime;
 import java.time.ZoneId;
 
 import fr.coloc.api.config.ColocProperties;
@@ -17,7 +18,13 @@ class DatabaseInitializerTest {
     private final DataSeeder dataSeeder = mock(DataSeeder.class);
 
     private DatabaseInitializer initializer(boolean seedEmptyDatabase) {
-        ColocProperties properties = new ColocProperties(ZoneId.of("Europe/Paris"), seedEmptyDatabase, null, null);
+        ColocProperties properties = new ColocProperties(
+                ZoneId.of("Europe/Paris"),
+                seedEmptyDatabase,
+                null,
+                null,
+                null,
+                new ColocProperties.Notifications(LocalTime.of(10, 0), LocalTime.of(20, 0)));
         return new DatabaseInitializer(roommateRepository, dataSeeder, properties);
     }
 

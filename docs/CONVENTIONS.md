@@ -20,13 +20,17 @@ src/main/java/fr/coloc/api
 ├── config/                  configuration Spring (propriétés, horloge, OpenAPI)
 ├── common/                  code partagé par toutes les features (erreurs, persistance, web)
 ├── bootstrap/               initialisation de la base au démarrage
-└── features/<feature>/      une feature = une ressource métier (roommate, product, receipt, task, reminder)
+└── features/<feature>/      une feature = une ressource métier (roommate, product, receipt, task, reminder,
+                             notification)
     ├── <X>Controller        routes HTTP
     ├── <X>Service           logique métier, transactions
     ├── <X>Repository        accès aux données (Spring Data JPA)
     ├── <Cause>Exception     erreurs métier propres à la feature
     ├── <X>…Scheduler        tâches planifiées de la feature
-    └── models/              entités, DTO et enums de la feature
+    ├── models/              entités, DTO et enums de la feature
+    └── <sous-package>/      code technique sans logique métier, isolé pour que le dossier de la feature
+                             ne montre que le métier (ex. `notification/webpush` : chiffrement, VAPID,
+                             envoi HTTP)
 ```
 
 - Une feature n'accède à une autre que par son **service** (ex. `ProductService` appelle
@@ -99,11 +103,12 @@ TypeScript généré pour le frontend. Ce qui ne sort pas des services porte un 
 - Pagination : `page` / `size` en paramètres, réponse `PageResponse` (`content` + `page`).
 - Erreurs : Problem Details (RFC 9457) avec `type = urn:coloc:problem:<code>` (code en kebab-case :
   `validation`, `not-found`, `unknown-reference`, `insufficient-stock`, `task-not-done`, `unauthorized`,
-  `invalid-access-code`, `last-roommate-with-tasks`, `category-not-empty`). Les erreurs
+  `invalid-access-code`, `last-roommate-with-tasks`, `category-not-empty`, `notifications-disabled`). Les erreurs
   de validation listent les champs en défaut dans `errors`.
 - Codes : 400 corps invalide, 401 cookie d'accès absent ou route d'administration sans identifiants valides, 404
   ressource de l'URL
-  introuvable, 422 référence inconnue dans le corps ou règle métier non respectée.
+  introuvable, 422 référence inconnue dans le corps ou règle métier non respectée, 503 fonction non configurée sur
+  le serveur (notifications sans clés VAPID).
 
 ## Sécurité
 

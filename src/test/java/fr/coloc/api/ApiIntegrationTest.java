@@ -24,6 +24,7 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.Objects;
 
 import fr.coloc.api.bootstrap.DataSeeder;
+import fr.coloc.api.features.notification.webpush.VapidTestKeys;
 import fr.coloc.api.features.task.TaskService;
 import fr.coloc.api.features.task.models.Recurrence;
 import fr.coloc.api.features.task.models.Task;
@@ -39,6 +40,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.support.CronExpression;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -46,7 +48,10 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(
         properties = {
             "coloc.admin-password=" + ApiIntegrationTest.ADMIN_PASSWORD,
-            "coloc.access-code=" + ColocAccessTestConfiguration.ACCESS_CODE
+            "coloc.access-code=" + ColocAccessTestConfiguration.ACCESS_CODE,
+            "coloc.vapid.public-key=" + VapidTestKeys.PUBLIC_KEY,
+            "coloc.vapid.private-key=" + VapidTestKeys.PRIVATE_KEY,
+            "coloc.vapid.subject=" + VapidTestKeys.SUBJECT
         })
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, ColocAccessTestConfiguration.class})
@@ -1069,6 +1074,150 @@ class ApiIntegrationTest {
                         jsonPath("$.paths['/api/access'].post.responses['204']").exists())
                 .andExpect(
                         jsonPath("$.paths['/api/access'].post.responses['401']").exists());
+    }
+
+    @Nested
+    class PushSubscriptions {
+
+        static final String ENDPOINT = "https://fcm.googleapis.com/fcm/send/appareil-1";
+
+        /** Clé publique d'un navigateur (point P-256 non compressé) et secret d'authentification, en base64url. */
+        static final String P256DH =
+                "BDgJb8LCEDBc5UsaDQ_MvsQejrh-aofhS37TmV0EOFvTF_2dynOAyH-KHOyfpIOa6cepiNpZVQSl7mbq3mncfA8";
+
+        static final String AUTH = "d207TuRf63gZAO82GmHKyg";
+
+        static String subscription(int roommateId, String endpoint, String p256dh, String auth) {
+            return """
+                    {"roommateId": %d, "endpoint": "%s", "keys": {"p256dh": "%s", "auth": "%s"}}""".formatted(roommateId, endpoint, p256dh, auth);
+        }
+
+        ResultActions subscribe(int roommateId, String endpoint) throws Exception {
+            return mvc.perform(post("/api/push-subscriptions")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(subscription(roommateId, endpoint, P256DH, AUTH)));
+        }
+
+        int subscriptionCount() {
+            return Objects.requireNonNull(
+                    jdbcTemplate.queryForObject("select count(*) from push_subscription", Integer.class));
+        }
+
+        @Test
+        void vapidPublicKeyIsTheConfiguredOne() throws Exception {
+            mvc.perform(get("/api/notifications/vapid-public-key"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.publicKey").value(VapidTestKeys.PUBLIC_KEY));
+        }
+
+        @Test
+        void subscribeCreatesTheSubscription() throws Exception {
+            var response = subscribe(2, ENDPOINT)
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.roommateId").value(2))
+                    .andExpect(jsonPath("$.endpoint").value(ENDPOINT))
+                    .andExpect(jsonPath("$.createdAt").isString())
+                    .andReturn()
+                    .getResponse();
+
+            assertThat(response.getHeader("Location")).isNull();
+            assertThat(subscriptionCount()).isEqualTo(1);
+        }
+
+        @Test
+        void subscribingAgainWithTheSameEndpointUpdatesIt() throws Exception {
+            subscribe(1, ENDPOINT).andExpect(status().isCreated());
+            String otherAuth = "AAAAAAAAAAAAAAAAAAAAAA";
+
+            mvc.perform(post("/api/push-subscriptions")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(subscription(2, ENDPOINT, P256DH, otherAuth)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.roommateId").value(2));
+
+            assertThat(subscriptionCount()).isEqualTo(1);
+            assertThat(jdbcTemplate.queryForObject("select auth from push_subscription", String.class))
+                    .isEqualTo(otherAuth);
+        }
+
+        @Test
+        void subscribeRejectsAnUnknownRoommate() throws Exception {
+            subscribe(99, ENDPOINT)
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.type").value("urn:coloc:problem:unknown-reference"));
+        }
+
+        /** Le serveur n'envoie des requêtes qu'aux services de push connus, jamais à une adresse choisie (SSRF). */
+        @Test
+        void subscribeRejectsAnEndpointOutsideTheKnownPushServices() throws Exception {
+            for (String endpoint : new String[] {
+                "http://fcm.googleapis.com/fcm/send/1",
+                "https://evil.example.com/push",
+                "https://fcm.googleapis.com.evil.example.com/push",
+                "https://fcm.googleapis.com@evil.example.com/push",
+                "https://localhost:8080/push",
+                "pas une url"
+            }) {
+                subscribe(1, endpoint)
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.type").value("urn:coloc:problem:validation"))
+                        .andExpect(jsonPath("$.errors[0].field").value("endpoint"));
+            }
+            assertThat(subscriptionCount()).isZero();
+        }
+
+        @Test
+        void subscribeAcceptsTheEndpointsOfTheMainBrowsers() throws Exception {
+            subscribe(1, "https://web.push.apple.com/QGsdf2iZ").andExpect(status().isCreated());
+            subscribe(1, "https://updates.push.services.mozilla.com/wpush/v2/gAAA")
+                    .andExpect(status().isCreated());
+            subscribe(1, "https://wns2-par02p.notify.windows.com/w/?token=BQYAAA")
+                    .andExpect(status().isCreated());
+        }
+
+        @Test
+        void subscribeRejectsInvalidKeys() throws Exception {
+            mvc.perform(post("/api/push-subscriptions")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(subscription(1, ENDPOINT, AUTH, AUTH)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("keys.p256dh"));
+            mvc.perform(post("/api/push-subscriptions")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(subscription(1, ENDPOINT, P256DH, P256DH)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("keys.auth"));
+            // bonne longueur, mais pas un point de la courbe P-256
+            String notOnTheCurve = "BA" + "A".repeat(85);
+            mvc.perform(post("/api/push-subscriptions")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(subscription(1, ENDPOINT, notOnTheCurve, AUTH)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("keys.p256dh"));
+        }
+
+        @Test
+        void unsubscribeIsIdempotent() throws Exception {
+            subscribe(1, ENDPOINT).andExpect(status().isCreated());
+
+            mvc.perform(delete("/api/push-subscriptions").param("endpoint", ENDPOINT))
+                    .andExpect(status().isNoContent());
+            mvc.perform(delete("/api/push-subscriptions").param("endpoint", ENDPOINT))
+                    .andExpect(status().isNoContent());
+
+            assertThat(subscriptionCount()).isZero();
+        }
+
+        @Test
+        void aLeavingRoommateLosesTheirSubscriptions() throws Exception {
+            subscribe(3, ENDPOINT).andExpect(status().isCreated());
+            subscribe(1, "https://fcm.googleapis.com/fcm/send/appareil-2").andExpect(status().isCreated());
+
+            mvc.perform(delete("/api/roommates/3").with(admin())).andExpect(status().isNoContent());
+
+            assertThat(jdbcTemplate.queryForList("select roommate_id from push_subscription", Integer.class))
+                    .containsExactly(1);
+        }
     }
 
     /**

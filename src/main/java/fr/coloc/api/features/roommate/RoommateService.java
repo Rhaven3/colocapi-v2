@@ -67,6 +67,11 @@ public class RoommateService {
         repository.delete(roommate);
     }
 
+    /** Le colocataire existe : pour les autres features, sans l'exception de {@link #getReference}. */
+    public boolean exists(int id) {
+        return repository.existsById(id);
+    }
+
     /** Identifiants des colocataires, triés (ordre de rotation des tâches). */
     public List<Integer> findAllIds() {
         return repository.findAll(Sort.by("id")).stream()
