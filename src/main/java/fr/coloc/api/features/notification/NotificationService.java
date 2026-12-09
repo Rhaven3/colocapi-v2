@@ -16,6 +16,7 @@ import fr.coloc.api.features.notification.models.Notification;
 import fr.coloc.api.features.notification.models.PendingNotificationEntity;
 import fr.coloc.api.features.notification.models.PushSubscriptionEntity;
 import fr.coloc.api.features.notification.models.VapidPublicKey;
+import fr.coloc.api.features.notification.webpush.VapidKeys;
 import fr.coloc.api.features.roommate.RoommateService;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;

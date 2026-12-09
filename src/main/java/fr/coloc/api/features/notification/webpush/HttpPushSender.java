@@ -1,4 +1,4 @@
-package fr.coloc.api.features.notification;
+package fr.coloc.api.features.notification.webpush;
 
 import java.io.IOException;
 import java.net.http.HttpClient;

@@ -1,7 +1,7 @@
 package fr.coloc.api.features.notification.models;
 
-import fr.coloc.api.features.notification.Base64UrlBytes;
-import fr.coloc.api.features.notification.P256PublicKey;
+import fr.coloc.api.features.notification.webpush.Base64UrlBytes;
+import fr.coloc.api.features.notification.webpush.P256PublicKey;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 

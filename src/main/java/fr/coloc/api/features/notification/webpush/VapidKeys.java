@@ -1,4 +1,4 @@
-package fr.coloc.api.features.notification;
+package fr.coloc.api.features.notification.webpush;
 
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -18,7 +18,7 @@ import org.jspecify.annotations.Nullable;
  * @param publicKey clé publique en base64url, transmise aux navigateurs pour s'abonner
  * @param subject   contact du serveur pour les services de push ({@code mailto:} ou {@code https:})
  */
-record VapidKeys(KeyPair keys, String publicKey, String subject) {
+public record VapidKeys(KeyPair keys, String publicKey, String subject) {
 
     private static final String PUBLIC_KEY_VARIABLE = "COLOC_VAPID_PUBLIC_KEY";
 

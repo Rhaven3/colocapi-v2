@@ -1,4 +1,4 @@
-package fr.coloc.api.features.notification;
+package fr.coloc.api.features.notification.webpush;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -17,7 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
  * Identification du serveur auprès des services de push (VAPID, RFC 8292) : un jeton JWT signé en ES256 avec
  * la clé privée VAPID, envoyé avec la clé publique dans l'en-tête {@code Authorization}.
  */
-final class Vapid {
+public final class Vapid {
 
     /** Durée de validité du jeton : la RFC 8292 en autorise 24 h au plus. */
     private static final Duration VALIDITY = Duration.ofHours(12);
@@ -31,7 +31,7 @@ final class Vapid {
     private Vapid() {}
 
     /** Valeur de l'en-tête {@code Authorization} d'un envoi vers {@code endpoint}. */
-    static String authorization(URI endpoint, Instant now, String subject, KeyPair keys) {
+    public static String authorization(URI endpoint, Instant now, String subject, KeyPair keys) {
         Map<String, Object> claims = new LinkedHashMap<>();
         claims.put("aud", endpoint.getScheme() + "://" + endpoint.getRawAuthority());
         claims.put("exp", now.plus(VALIDITY).getEpochSecond());

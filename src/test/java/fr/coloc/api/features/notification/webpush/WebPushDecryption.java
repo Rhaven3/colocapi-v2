@@ -1,4 +1,4 @@
-package fr.coloc.api.features.notification;
+package fr.coloc.api.features.notification.webpush;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -13,11 +13,11 @@ import javax.crypto.spec.HKDFParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /** Déchiffrement d'un message Web Push côté navigateur (RFC 8291), pour lire ce que le serveur envoie. */
-final class WebPushDecryption {
+public final class WebPushDecryption {
 
     private WebPushDecryption() {}
 
-    static String decrypt(byte[] body, KeyPair userAgentKeys, byte[] authSecret) throws Exception {
+    public static String decrypt(byte[] body, KeyPair userAgentKeys, byte[] authSecret) throws Exception {
         ByteBuffer buffer = ByteBuffer.wrap(body);
         byte[] salt = new byte[16];
         buffer.get(salt);

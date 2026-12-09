@@ -1,4 +1,7 @@
-/** Notifications Web Push : abonnements des appareils, chiffrement (RFC 8291), VAPID (RFC 8292) et envoi. */
+/**
+ * Notifications Web Push : abonnements des appareils, envoi aux colocataires et plage calme. Le protocole
+ * (chiffrement, VAPID, envoi HTTP) est dans {@code webpush}.
+ */
 @NullMarked
 package fr.coloc.api.features.notification;
 

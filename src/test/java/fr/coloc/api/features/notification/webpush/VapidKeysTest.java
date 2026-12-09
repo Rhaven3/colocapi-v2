@@ -1,4 +1,4 @@
-package fr.coloc.api.features.notification;
+package fr.coloc.api.features.notification.webpush;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;

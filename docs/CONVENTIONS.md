@@ -27,7 +27,10 @@ src/main/java/fr/coloc/api
     ├── <X>Repository        accès aux données (Spring Data JPA)
     ├── <Cause>Exception     erreurs métier propres à la feature
     ├── <X>…Scheduler        tâches planifiées de la feature
-    └── models/              entités, DTO et enums de la feature
+    ├── models/              entités, DTO et enums de la feature
+    └── <sous-package>/      code technique sans logique métier, isolé pour que le dossier de la feature
+                             ne montre que le métier (ex. `notification/webpush` : chiffrement, VAPID,
+                             envoi HTTP)
 ```
 
 - Une feature n'accède à une autre que par son **service** (ex. `ProductService` appelle

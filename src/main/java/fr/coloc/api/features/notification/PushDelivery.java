@@ -9,6 +9,11 @@ import java.util.Map;
 import java.util.Optional;
 
 import fr.coloc.api.features.notification.models.Notification;
+import fr.coloc.api.features.notification.webpush.PushRequest;
+import fr.coloc.api.features.notification.webpush.PushSender;
+import fr.coloc.api.features.notification.webpush.Vapid;
+import fr.coloc.api.features.notification.webpush.VapidKeys;
+import fr.coloc.api.features.notification.webpush.WebPushEncryption;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;

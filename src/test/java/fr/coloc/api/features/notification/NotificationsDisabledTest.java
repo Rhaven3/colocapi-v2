@@ -14,6 +14,7 @@ import java.time.Duration;
 import fr.coloc.api.ColocAccessTestConfiguration;
 import fr.coloc.api.TestcontainersConfiguration;
 import fr.coloc.api.features.notification.models.Notification;
+import fr.coloc.api.features.notification.webpush.PushSender;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

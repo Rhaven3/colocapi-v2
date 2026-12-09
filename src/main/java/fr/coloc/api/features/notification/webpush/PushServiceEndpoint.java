@@ -1,4 +1,4 @@
-package fr.coloc.api.features.notification;
+package fr.coloc.api.features.notification.webpush;
 
 import static java.lang.annotation.ElementType.FIELD;
 import static java.lang.annotation.ElementType.PARAMETER;
@@ -11,16 +11,16 @@ import java.lang.annotation.Target;
 import jakarta.validation.Constraint;
 import jakarta.validation.Payload;
 
-/** Valeur base64url de {@link #value()} octets exactement. */
+/**
+ * URL {@code https} d'un service de push connu. Le serveur envoie des requêtes à cette adresse : la limiter aux
+ * services de push empêche de lui faire appeler une adresse arbitraire, interne ou non (SSRF).
+ */
 @Target({FIELD, PARAMETER, RECORD_COMPONENT})
 @Retention(RUNTIME)
-@Constraint(validatedBy = Base64UrlBytesValidator.class)
-public @interface Base64UrlBytes {
+@Constraint(validatedBy = PushServiceEndpointValidator.class)
+public @interface PushServiceEndpoint {
 
-    /** Nombre d'octets une fois décodée. */
-    int value();
-
-    String message() default "doit être une valeur base64url de {value} octets";
+    String message() default "doit être une URL https d'un service de push connu";
 
     Class<?>[] groups() default {};
 

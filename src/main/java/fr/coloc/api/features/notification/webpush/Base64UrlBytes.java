@@ -1,4 +1,4 @@
-package fr.coloc.api.features.notification;
+package fr.coloc.api.features.notification.webpush;
 
 import static java.lang.annotation.ElementType.FIELD;
 import static java.lang.annotation.ElementType.PARAMETER;
@@ -11,13 +11,16 @@ import java.lang.annotation.Target;
 import jakarta.validation.Constraint;
 import jakarta.validation.Payload;
 
-/** Clé publique P-256 en base64url : point non compressé de 65 octets, situé sur la courbe. */
+/** Valeur base64url de {@link #value()} octets exactement. */
 @Target({FIELD, PARAMETER, RECORD_COMPONENT})
 @Retention(RUNTIME)
-@Constraint(validatedBy = P256PublicKeyValidator.class)
-public @interface P256PublicKey {
+@Constraint(validatedBy = Base64UrlBytesValidator.class)
+public @interface Base64UrlBytes {
 
-    String message() default "doit être une clé publique P-256 non compressée, en base64url";
+    /** Nombre d'octets une fois décodée. */
+    int value();
+
+    String message() default "doit être une valeur base64url de {value} octets";
 
     Class<?>[] groups() default {};
 

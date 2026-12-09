@@ -1,4 +1,4 @@
-package fr.coloc.api.features.notification;
+package fr.coloc.api.features.notification.webpush;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -16,7 +16,7 @@ import javax.crypto.spec.SecretKeySpec;
  * Chiffrement d'un message Web Push (RFC 8291), au codage {@code aes128gcm} de la RFC 8188 : un seul
  * enregistrement, précédé d'un en-tête qui porte le sel et la clé publique éphémère du serveur.
  */
-final class WebPushEncryption {
+public final class WebPushEncryption {
 
     private static final int SALT_LENGTH = 16;
 
@@ -32,7 +32,7 @@ final class WebPushEncryption {
     private WebPushEncryption() {}
 
     /** Chiffre le message avec une clé éphémère et un sel aléatoires, renouvelés à chaque message. */
-    static byte[] encrypt(byte[] plaintext, byte[] userAgentPublicKey, byte[] authSecret) {
+    public static byte[] encrypt(byte[] plaintext, byte[] userAgentPublicKey, byte[] authSecret) {
         byte[] salt = new byte[SALT_LENGTH];
         RANDOM.nextBytes(salt);
         return encrypt(plaintext, userAgentPublicKey, authSecret, EcKeys.generate(), salt);

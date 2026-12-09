@@ -1,9 +1,9 @@
-package fr.coloc.api.features.notification;
+package fr.coloc.api.features.notification.webpush;
 
 import java.io.IOException;
 
 /** Envoi d'un message à un service de push. */
-interface PushSender {
+public interface PushSender {
 
     /**
      * Envoie la requête.

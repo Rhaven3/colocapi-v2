@@ -1,4 +1,4 @@
-package fr.coloc.api.features.notification;
+package fr.coloc.api.features.notification.webpush;
 
 /** Clés VAPID générées pour les tests uniquement. */
 public final class VapidTestKeys {

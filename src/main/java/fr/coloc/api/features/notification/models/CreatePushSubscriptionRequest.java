@@ -1,6 +1,6 @@
 package fr.coloc.api.features.notification.models;
 
-import fr.coloc.api.features.notification.PushServiceEndpoint;
+import fr.coloc.api.features.notification.webpush.PushServiceEndpoint;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;

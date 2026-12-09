@@ -24,7 +24,7 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.Objects;
 
 import fr.coloc.api.bootstrap.DataSeeder;
-import fr.coloc.api.features.notification.VapidTestKeys;
+import fr.coloc.api.features.notification.webpush.VapidTestKeys;
 import fr.coloc.api.features.task.TaskService;
 import fr.coloc.api.features.task.models.Recurrence;
 import fr.coloc.api.features.task.models.Task;

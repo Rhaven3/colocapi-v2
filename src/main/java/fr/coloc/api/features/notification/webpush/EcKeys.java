@@ -1,4 +1,4 @@
-package fr.coloc.api.features.notification;
+package fr.coloc.api.features.notification.webpush;
 
 import java.math.BigInteger;
 import java.security.AlgorithmParameters;
@@ -18,7 +18,7 @@ import java.security.spec.ECPublicKeySpec;
 import java.util.Arrays;
 
 /** Clés EC P-256 au format brut du Web Push (point non compressé de 65 octets, scalaire de 32 octets). */
-final class EcKeys {
+public final class EcKeys {
 
     static final int PUBLIC_KEY_LENGTH = 65;
 
@@ -69,7 +69,7 @@ final class EcKeys {
     }
 
     /** Point non compressé de la clé publique ({@code 0x04 || x || y}, 65 octets). */
-    static byte[] raw(PublicKey key) {
+    public static byte[] raw(PublicKey key) {
         ECPoint point = ((ECPublicKey) key).getW();
         byte[] raw = new byte[PUBLIC_KEY_LENGTH];
         raw[0] = 0x04;
@@ -79,7 +79,7 @@ final class EcKeys {
     }
 
     /** Nouvelle paire de clés P-256 aléatoire. */
-    static KeyPair generate() {
+    public static KeyPair generate() {
         try {
             KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
             generator.initialize(P256);
