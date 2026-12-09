@@ -1,0 +1,14 @@
+-- Abonnements Web Push : un par appareil (endpoint), rattaché au colocataire choisi sur l'appareil. Le départ d'un
+-- colocataire supprime ses abonnements.
+
+create table push_subscription (
+    id              uuid          primary key,
+    roommate_id     integer       not null references roommate (id) on delete cascade,
+    endpoint        varchar(2048) not null unique,
+    p256dh          varchar(100)  not null,
+    auth            varchar(50)   not null,
+    created_at      timestamptz   not null,
+    last_success_at timestamptz
+);
+
+create index push_subscription_roommate_id_idx on push_subscription (roommate_id);

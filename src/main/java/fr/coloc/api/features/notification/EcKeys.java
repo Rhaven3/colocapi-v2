@@ -9,6 +9,7 @@ import java.security.KeyPairGenerator;
 import java.security.PublicKey;
 import java.security.interfaces.ECPrivateKey;
 import java.security.interfaces.ECPublicKey;
+import java.security.spec.ECFieldFp;
 import java.security.spec.ECGenParameterSpec;
 import java.security.spec.ECParameterSpec;
 import java.security.spec.ECPoint;
@@ -33,11 +34,29 @@ final class EcKeys {
     static ECPublicKey publicKey(byte[] raw) {
         BigInteger x = new BigInteger(1, Arrays.copyOfRange(raw, 1, 1 + COORDINATE_LENGTH));
         BigInteger y = new BigInteger(1, Arrays.copyOfRange(raw, 1 + COORDINATE_LENGTH, PUBLIC_KEY_LENGTH));
+        // le JDK construit la clé sans vérifier que le point est sur la courbe
+        if (!isOnCurve(x, y)) {
+            throw new IllegalArgumentException("Le point n'est pas sur la courbe P-256");
+        }
         try {
             return (ECPublicKey) keyFactory().generatePublic(new ECPublicKeySpec(new ECPoint(x, y), P256));
         } catch (GeneralSecurityException e) {
             throw new IllegalArgumentException("Clé publique P-256 invalide", e);
         }
+    }
+
+    /** {@code y² = x³ + ax + b (mod p)}, avec des coordonnées dans le corps. */
+    private static boolean isOnCurve(BigInteger x, BigInteger y) {
+        BigInteger p = ((ECFieldFp) P256.getCurve().getField()).getP();
+        if (x.compareTo(p) >= 0 || y.compareTo(p) >= 0) {
+            return false;
+        }
+        BigInteger left = y.multiply(y).mod(p);
+        BigInteger right = x.pow(3)
+                .add(P256.getCurve().getA().multiply(x))
+                .add(P256.getCurve().getB())
+                .mod(p);
+        return left.equals(right);
     }
 
     /** Clé privée à partir de son scalaire (32 octets, big-endian). */
