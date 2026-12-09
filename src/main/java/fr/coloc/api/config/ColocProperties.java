@@ -20,10 +20,35 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param accessCode      code d'accès partagé par les colocataires (lien d'invitation), échangé contre un cookie qui
  *                        ouvre l'API ; {@code null} pour fermer l'API à tout le monde
  *                        (variable d'environnement {@code COLOC_ACCESS_CODE})
+ * @param vapid           clés VAPID des notifications Web Push ; {@code null} pour les désactiver
  */
 @ConfigurationProperties(prefix = "coloc")
 public record ColocProperties(
         ZoneId timeZone,
         boolean seedEmptyDatabase,
         @Nullable String adminPassword,
-        @Nullable String accessCode) {}
+        @Nullable String accessCode,
+        @Nullable Vapid vapid) {
+
+    /**
+     * Clés VAPID (RFC 8292) qui identifient le serveur auprès des services de push, au format de
+     * {@code npx web-push generate-vapid-keys} (base64url). Toutes absentes ou vides : notifications désactivées ;
+     * incomplètes ou invalides : l'application refuse de démarrer.
+     *
+     * @param publicKey  clé publique (variable d'environnement {@code COLOC_VAPID_PUBLIC_KEY})
+     * @param privateKey clé privée, secrète (variable d'environnement {@code COLOC_VAPID_PRIVATE_KEY})
+     * @param subject    contact du serveur pour les services de push, {@code mailto:…} ou {@code https://…}
+     *                   (variable d'environnement {@code COLOC_VAPID_SUBJECT})
+     */
+    public record Vapid(
+            @Nullable String publicKey,
+            @Nullable String privateKey,
+            @Nullable String subject) {
+
+        /** Jamais la clé privée dans un log ou un message d'erreur. */
+        @Override
+        public String toString() {
+            return "Vapid[publicKey=" + publicKey + ", subject=" + subject + "]";
+        }
+    }
+}

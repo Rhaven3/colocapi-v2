@@ -17,7 +17,8 @@ class DatabaseInitializerTest {
     private final DataSeeder dataSeeder = mock(DataSeeder.class);
 
     private DatabaseInitializer initializer(boolean seedEmptyDatabase) {
-        ColocProperties properties = new ColocProperties(ZoneId.of("Europe/Paris"), seedEmptyDatabase, null, null);
+        ColocProperties properties =
+                new ColocProperties(ZoneId.of("Europe/Paris"), seedEmptyDatabase, null, null, null);
         return new DatabaseInitializer(roommateRepository, dataSeeder, properties);
     }
 
