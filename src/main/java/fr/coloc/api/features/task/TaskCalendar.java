@@ -1,12 +1,14 @@
 package fr.coloc.api.features.task;
 
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.Objects;
 
+import fr.coloc.api.features.task.models.AssignedTask.Timing;
 import fr.coloc.api.features.task.models.Recurrence;
 import org.jspecify.annotations.Nullable;
 import org.springframework.scheduling.support.CronExpression;
@@ -28,6 +30,9 @@ final class TaskCalendar {
 
     /** Le 1er janvier, avril, juillet et octobre à 1h. */
     static final String QUARTERLY_CRON = "0 0 1 1 */3 *";
+
+    /** Avance possible d'une tâche planifiée sur son heure (dérive de l'horloge système). */
+    static final Duration RESET_TOLERANCE = Duration.ofMinutes(1);
 
     private TaskCalendar() {}
 
@@ -61,6 +66,23 @@ final class TaskCalendar {
             next = next(previous, recurrence);
         }
         return previous;
+    }
+
+    /**
+     * Période d'une tâche non faite : à venir si elle a été passée en avance ({@code dueFrom} futur), en retard si
+     * elle date d'avant la dernière réinitialisation de sa récurrence, sinon de la période en cours (y compris
+     * quand elle n'a jamais été passée au suivant, {@code dueFrom} {@code null}). Une réinitialisation déclenchée
+     * un peu avant son heure ({@link #RESET_TOLERANCE}) compte pour la période qu'elle ouvre.
+     */
+    static Timing timing(Recurrence recurrence, @Nullable Instant dueFrom, ZonedDateTime now) {
+        if (dueFrom == null) {
+            return Timing.CURRENT;
+        }
+        if (dueFrom.isAfter(now.toInstant())) {
+            return Timing.UPCOMING;
+        }
+        Instant periodStart = previousReset(recurrence, now).toInstant();
+        return dueFrom.isBefore(periodStart.minus(RESET_TOLERANCE)) ? Timing.LATE : Timing.CURRENT;
     }
 
     /** Durée maximale d'une période, en jours (un jour de plus pour les changements d'heure). */

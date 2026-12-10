@@ -4,11 +4,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import fr.coloc.api.common.error.NotFoundException;
 import fr.coloc.api.features.roommate.RoommateLeavingEvent;
 import fr.coloc.api.features.roommate.RoommateService;
+import fr.coloc.api.features.task.models.AssignedTask;
 import fr.coloc.api.features.task.models.Recurrence;
 import fr.coloc.api.features.task.models.Task;
 import fr.coloc.api.features.task.models.TaskDefinitionRequest;
@@ -16,6 +19,7 @@ import fr.coloc.api.features.task.models.TaskEntity;
 import fr.coloc.api.features.task.models.UpdateTaskRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -30,11 +34,14 @@ public class TaskService {
     private final TaskRepository repository;
     private final RoommateService roommateService;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
-    public TaskService(TaskRepository repository, RoommateService roommateService, Clock clock) {
+    public TaskService(
+            TaskRepository repository, RoommateService roommateService, Clock clock, ApplicationEventPublisher events) {
         this.repository = repository;
         this.roommateService = roommateService;
         this.clock = clock;
+        this.events = events;
     }
 
     public List<Task> findAll() {
@@ -43,6 +50,29 @@ public class TaskService {
 
     public Task findById(int id) {
         return toTask(getTask(id));
+    }
+
+    /** Tâches non faites d'un colocataire, avec leur période par rapport à maintenant (par identifiant). */
+    public List<AssignedTask> findPendingFor(int roommateId) {
+        ZonedDateTime now = ZonedDateTime.now(clock);
+        return repository.findByAssigneeId(roommateId).stream()
+                .filter(task -> !task.isDone())
+                .sorted((a, b) -> Integer.compare(a.getId(), b.getId()))
+                .map(task -> assigned(task, now))
+                .toList();
+    }
+
+    private static AssignedTask assigned(TaskEntity task, ZonedDateTime now) {
+        AssignedTask.Timing timing = TaskCalendar.timing(task.getRecurrence(), task.getDueFrom(), now);
+        Instant dueFrom = task.getDueFrom();
+        return new AssignedTask(
+                task.getName(),
+                task.getRecurrence(),
+                timing,
+                timing == AssignedTask.Timing.UPCOMING && dueFrom != null
+                        ? dueFrom.atZone(now.getZone()).toLocalDate()
+                        : null,
+                TaskCalendar.nextReset(task.getRecurrence(), now));
     }
 
     /**
@@ -60,7 +90,9 @@ public class TaskService {
                 request.preferredDayOfWeek(),
                 roommateService.getReference(request.assigneeId()),
                 false);
-        return toTask(repository.save(task));
+        TaskEntity saved = repository.save(task);
+        published(Set.of(request.assigneeId()));
+        return toTask(saved);
     }
 
     /**
@@ -72,12 +104,16 @@ public class TaskService {
     @Transactional
     public Task replace(int id, TaskDefinitionRequest request) {
         TaskEntity task = getTask(id);
+        int previous = task.getAssignee().getId();
         task.redefine(
                 request.name(),
                 descriptionOf(request),
                 request.recurrence(),
                 request.preferredDayOfWeek(),
                 roommateService.getReference(request.assigneeId()));
+        if (request.assigneeId() != previous) {
+            published(Set.of(request.assigneeId()));
+        }
         return toTask(task);
     }
 
@@ -97,8 +133,9 @@ public class TaskService {
     public Task update(int id, UpdateTaskRequest request) {
         TaskEntity task = getTask(id);
         Integer assigneeId = request.getAssigneeId();
-        if (assigneeId != null) {
+        if (assigneeId != null && !assigneeId.equals(task.getAssignee().getId())) {
             task.assignTo(roommateService.getReference(assigneeId));
+            published(Set.of(assigneeId));
         }
         Boolean done = request.getDone();
         if (done != null) {
@@ -146,10 +183,23 @@ public class TaskService {
             log.warn("Aucun colocataire : tâches non réassignées");
             return;
         }
+        Set<Integer> newAssignees = new HashSet<>();
         for (TaskEntity task : doneTasks) {
-            int next = nextAssignee(task.getAssignee().getId(), roommateIds);
+            int previous = task.getAssignee().getId();
+            int next = nextAssignee(previous, roommateIds);
             task.handOver(roommateService.getReference(next), dueFrom);
             log.info("Tâche n°{} réinitialisée et assignée au colocataire n°{}", task.getId(), next);
+            if (next != previous) {
+                newAssignees.add(next);
+            }
+        }
+        published(newAssignees);
+    }
+
+    /** Prévient les autres features (notifications) que ces colocataires ont reçu des tâches. */
+    private void published(Set<Integer> roommateIds) {
+        if (!roommateIds.isEmpty()) {
+            events.publishEvent(new TasksAssignedEvent(roommateIds));
         }
     }
 
@@ -174,6 +224,7 @@ public class TaskService {
             task.assignTo(roommateService.getReference(next));
             log.info("Tâche n°{} réassignée au colocataire n°{} (départ du n°{})", task.getId(), next, leaving);
         }
+        published(Set.of(next));
     }
 
     /**
