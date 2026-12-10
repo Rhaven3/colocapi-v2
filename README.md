@@ -149,6 +149,12 @@ Les notifications Web Push arrivent sur les appareils abonnés, même applicatio
 - **Envoi** : en arrière-plan ; une panne du service de push ne fait jamais échouer une requête. Un abonnement que le
   service de push ne connaît plus (`404`, `410`) est supprimé.
 
+Notifications envoyées :
+
+| Notification | Quand | Destinataire | Contenu |
+|---|---|---|---|
+| Tâches à faire (`tasks-assigned`) | une tâche change d'assigné : rotation planifiée ou manuelle, création, réassignation, départ d'un colocataire | le nouvel assigné | **toutes** ses tâches non faites, regroupées (« En retard », « Cette semaine », « À partir de lundi »…) : la nouvelle remplace la précédente sans rien perdre ; gardée jusqu'à la prochaine réinitialisation de sa récurrence la plus courte |
+
 ## Développement
 
 Prérequis : JDK 25 (Maven est fourni par le wrapper) et Docker.
