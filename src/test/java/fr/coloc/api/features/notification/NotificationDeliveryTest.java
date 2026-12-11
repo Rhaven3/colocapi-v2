@@ -117,6 +117,9 @@ class NotificationDeliveryTest {
     PendingNotificationScheduler scheduler;
 
     @MockitoBean
+    TaskReminderScheduler reminderScheduler;
+
+    @MockitoBean
     PushSender pushSender;
 
     private final JsonMapper json = JsonMapper.builder().build();

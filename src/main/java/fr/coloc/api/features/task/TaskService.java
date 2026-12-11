@@ -12,6 +12,7 @@ import fr.coloc.api.common.error.NotFoundException;
 import fr.coloc.api.features.roommate.RoommateLeavingEvent;
 import fr.coloc.api.features.roommate.RoommateService;
 import fr.coloc.api.features.task.models.AssignedTask;
+import fr.coloc.api.features.task.models.DueTask;
 import fr.coloc.api.features.task.models.Recurrence;
 import fr.coloc.api.features.task.models.Task;
 import fr.coloc.api.features.task.models.TaskDefinitionRequest;
@@ -59,6 +60,22 @@ public class TaskService {
                 .filter(task -> !task.isDone())
                 .sorted((a, b) -> Integer.compare(a.getId(), b.getId()))
                 .map(task -> assigned(task, now))
+                .toList();
+    }
+
+    /**
+     * Tâches non faites d'un colocataire à lui rappeler maintenant : à faire aujourd'hui ou en retard
+     * ({@link TaskCalendar#reminderDay}), par identifiant.
+     */
+    public List<DueTask> findDueFor(int roommateId) {
+        ZonedDateTime now = ZonedDateTime.now(clock);
+        return repository.findByAssigneeId(roommateId).stream()
+                .filter(task -> !task.isDone())
+                .sorted((a, b) -> Integer.compare(a.getId(), b.getId()))
+                .flatMap(task -> TaskCalendar.reminderDay(
+                        task.getRecurrence(), task.getPreferredDayOfWeek(), task.getDueFrom(), now)
+                        .map(dueOn -> new DueTask(task.getName(), dueOn))
+                        .stream())
                 .toList();
     }
 
