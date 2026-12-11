@@ -3,7 +3,10 @@ package fr.coloc.api.features.product;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import fr.coloc.api.common.error.NotFoundException;
@@ -60,6 +63,7 @@ public class ProductService {
     @Transactional
     public Product create(CreateProductRequest request) {
         ProductCategoryEntity category = categoryService.getReference(request.categoryId());
+        Map<Integer, Boolean> lowStock = categoryService.lowStockOf(Set.of(request.categoryId()));
         RoommateEntity buyer = roommateService.getReference(request.buyerId());
 
         UUID productId = UUID.randomUUID();
@@ -67,7 +71,9 @@ public class ProductService {
         UUID receiptId = receiptService.recordPurchase(productId, buyer, request.priceCents(), now);
 
         ProductEntity product = new ProductEntity(productId, category, request.quantity(), buyer, now, receiptId);
-        return Product.from(productRepository.save(product));
+        Product created = Product.from(productRepository.save(product));
+        categoryService.publishLowStockChanges(lowStock);
+        return created;
     }
 
     /**
@@ -79,20 +85,28 @@ public class ProductService {
     public Product update(UUID id, UpdateProductRequest request) {
         ProductEntity product = getProduct(id);
         Integer categoryId = request.getCategoryId();
+        // catégorie de destination vérifiée d'abord : inconnue, c'est une 422 (UnknownReferenceException)
+        ProductCategoryEntity target = categoryId == null ? null : categoryService.getReference(categoryId);
+        Set<Integer> categoryIds = new HashSet<>(Set.of(product.getCategory().getId()));
         if (categoryId != null) {
-            product.moveTo(categoryService.getReference(categoryId));
+            categoryIds.add(categoryId);
+        }
+        Map<Integer, Boolean> lowStock = categoryService.lowStockOf(categoryIds);
+        if (target != null) {
+            product.moveTo(target);
         }
         Integer quantity = request.getQuantity();
         if (quantity != null) {
             product.changeQuantity(quantity);
         }
+        categoryService.publishLowStockChanges(lowStock);
         return Product.from(product);
     }
 
     /** Retire un lot du stock (perdu, jeté, saisi en trop) ; le ticket de l'achat est conservé. */
     @Transactional
     public void delete(UUID id) {
-        productRepository.delete(getProduct(id));
+        deleteLot(getProduct(id));
     }
 
     /** Acheteur corrigé sur le ticket : le lot, s'il est encore en stock, prend le même. */
@@ -108,7 +122,15 @@ public class ProductService {
     @EventListener
     @Transactional
     public void onReceiptCancelled(ReceiptCancelledEvent event) {
-        productRepository.findById(event.productId()).ifPresent(productRepository::delete);
+        productRepository.findById(event.productId()).ifPresent(this::deleteLot);
+    }
+
+    /** Supprime un lot ; sa catégorie peut passer sous son seuil ({@link LowStockChangedEvent}). */
+    private void deleteLot(ProductEntity lot) {
+        Map<Integer, Boolean> lowStock =
+                categoryService.lowStockOf(Set.of(lot.getCategory().getId()));
+        productRepository.delete(lot);
+        categoryService.publishLowStockChanges(lowStock);
     }
 
     private ProductEntity getProduct(UUID id) {

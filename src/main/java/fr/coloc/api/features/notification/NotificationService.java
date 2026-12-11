@@ -98,6 +98,15 @@ public class NotificationService {
     }
 
     /**
+     * Retire la notification de ce topic retenue pour toute la coloc pendant la plage calme : elle n'a plus lieu
+     * d'être. Une notification déjà envoyée n'est pas retirée des appareils.
+     */
+    @Transactional
+    public void cancelPendingForEveryone(String topic) {
+        pending.deleteForEveryone(topic);
+    }
+
+    /**
      * Envoie la notification de test à l'appareil, tout de suite, même pendant la plage calme : l'utilisateur
      * vient de la demander.
      */
