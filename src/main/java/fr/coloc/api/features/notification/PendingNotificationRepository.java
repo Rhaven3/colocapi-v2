@@ -17,6 +17,11 @@ public interface PendingNotificationRepository extends JpaRepository<PendingNoti
     @Query("select p from PendingNotificationEntity p left join fetch p.roommate order by p.createdAt, p.id")
     List<PendingNotificationEntity> findAllInOrder();
 
+    /** Retire la notification retenue de ce topic destinée à toute la coloc ; celles d'un colocataire restent. */
+    @Modifying
+    @Query("delete from PendingNotificationEntity p where p.roommate is null and p.topic = :topic")
+    void deleteForEveryone(@Param("topic") String topic);
+
     /**
      * Retient une notification ; elle remplace celle de même destinataire et de même topic, en une seule requête
      * pour que deux appels simultanés n'en créent pas deux.
