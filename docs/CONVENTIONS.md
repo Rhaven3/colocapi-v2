@@ -39,6 +39,19 @@ src/main/java/fr/coloc/api
   référencent), elle publie un **événement** synchrone, traité dans la même transaction
   (ex. `RoommateLeavingEvent`, écouté par `TaskService` pour réassigner les tâches ; `ReceiptCancelledEvent`,
   écouté par `ProductService` pour supprimer le lot d'un achat annulé).
+- Un effet de bord externe, qui ne doit ni faire échouer la requête ni partir si la transaction est annulée
+  (notifications), passe par un événement traité **après le commit, en asynchrone** :
+  `@TransactionalEventListener(phase = AFTER_COMMIT)`, puis traitement en arrière-plan (ex. `TasksAssignedEvent`,
+  écouté par `TaskAssignmentNotifier`). L'écouteur relit l'état validé par les services ; il journalise ses erreurs
+  sans les propager.
+  - Piège : avec `@Async`, deux événements rapprochés sont traités en parallèle, et le premier peut lire l'état
+    avant le commit du second puis écrire après lui. Quand le résultat de l'un remplace celui de l'autre (même
+    `topic`), traiter les événements un par un dans l'ordre (fil dédié, comme `TaskAssignmentNotifier`).
+  - Piège : un `@TransactionalEventListener` ne se déclenche **pas** si l'événement est publié hors transaction
+    (sauf `fallbackExecution = true`) : le publier depuis une méthode `@Transactional`.
+  - Piège : en test, le traitement a lieu dans un autre fil ; attendre son résultat avant de vérifier
+    (`verify(mock, timeout(…))`, attente d'une ligne en base), puis s'assurer que rien d'autre n'arrive
+    (`after(…)`).
 - Les tests suivent le même package que la classe testée (`fr.coloc.api.features.task.TaskRotationTest`).
 
 ## Nommage
