@@ -187,6 +187,21 @@ class TaskReminderTest {
     }
 
     @Test
+    void noCatchUpOnceQuietHoursStart() throws Exception {
+        subscribe(NOVA);
+        addTask(101, "Aspirateur", "WEEKLY", TUESDAY);
+        // retenu à 20h, il partirait demain à 10h avec le contenu d'aujourd'hui
+        at(8, 20, 0);
+
+        notifier.sendReminders();
+
+        sent(0);
+        assertThat(held()).isZero();
+        assertThat(jdbcTemplate.queryForObject("select count(*) from notification_log", Integer.class))
+                .isZero();
+    }
+
+    @Test
     void runningTwiceTheSameDaySendsOnce() throws Exception {
         subscribe(NOVA);
         addTask(101, "Aspirateur", "WEEKLY", TUESDAY);

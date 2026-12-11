@@ -45,13 +45,15 @@ class TaskReminderNotifier {
     }
 
     /**
-     * Envoie le rappel du jour aux colocataires qui ne l'ont pas encore reçu. Rien avant l'heure d'envoi, ni quand
-     * les notifications sont désactivées (sans rien réserver : les activer plus tard dans la journée enverra le
-     * rappel).
+     * Envoie le rappel du jour aux colocataires qui ne l'ont pas encore reçu, de l'heure d'envoi au début de la plage
+     * calme. Rien en dehors : retenu, le rappel partirait le lendemain avec le contenu de la veille. Rien non plus
+     * quand les notifications sont désactivées (sans rien réserver : les activer plus tard dans la journée enverra
+     * le rappel).
      */
     void sendReminders() {
         ZonedDateTime now = ZonedDateTime.now(clock);
-        if (!notificationService.isEnabled() || now.toLocalTime().isBefore(settings.sendTime())) {
+        if (!notificationService.isEnabled()
+                || QuietHours.isQuiet(now.toLocalTime(), settings.quietStart(), settings.sendTime())) {
             return;
         }
         for (int roommateId : roommateService.findAllIds()) {
