@@ -1,5 +1,7 @@
 package fr.coloc.api.features.product;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -15,6 +17,7 @@ import fr.coloc.api.features.product.models.ProductCategoryEntity;
 import fr.coloc.api.features.product.models.ProductEntity;
 import fr.coloc.api.features.product.models.UpdateProductCategoryRequest;
 import fr.coloc.api.features.receipt.ReceiptService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,14 +29,17 @@ public class ProductCategoryService {
     private final ProductCategoryRepository categoryRepository;
     private final ProductRepository productRepository;
     private final ReceiptService receiptService;
+    private final ApplicationEventPublisher events;
 
     public ProductCategoryService(
             ProductCategoryRepository categoryRepository,
             ProductRepository productRepository,
-            ReceiptService receiptService) {
+            ReceiptService receiptService,
+            ApplicationEventPublisher events) {
         this.categoryRepository = categoryRepository;
         this.productRepository = productRepository;
         this.receiptService = receiptService;
+        this.events = events;
     }
 
     public List<ProductCategory> findAll() {
@@ -75,7 +81,10 @@ public class ProductCategoryService {
         }
         Integer threshold = request.getThreshold();
         if (threshold != null) {
+            long stock = productRepository.stockOf(id);
+            boolean wasLow = category.isLowStock(stock);
             category.changeThreshold(threshold);
+            publishIfLowStockChanged(category, wasLow, stock);
         }
         return withStock(category);
     }
@@ -135,7 +144,38 @@ public class ProductCategoryService {
         }
 
         long stock = available - quantity;
+        publishIfLowStockChanged(category, category.isLowStock(available), stock);
         return new Consumption(categoryId, quantity, stock, category.isLowStock(stock));
+    }
+
+    /**
+     * État « stock bas » actuel de ces catégories, à comparer après une modification de leurs lots avec
+     * {@link #publishLowStockChanges}.
+     */
+    Map<Integer, Boolean> lowStockOf(Collection<Integer> categoryIds) {
+        Map<Integer, Boolean> lowStock = new HashMap<>();
+        for (int id : categoryIds) {
+            lowStock.put(id, getCategory(id).isLowStock(productRepository.stockOf(id)));
+        }
+        return lowStock;
+    }
+
+    /**
+     * Publie un {@link LowStockChangedEvent} pour chaque catégorie dont l'état « stock bas » a changé depuis
+     * {@link #lowStockOf}. Les modifications en attente sont d'abord écrites, pour relire le vrai stock.
+     */
+    void publishLowStockChanges(Map<Integer, Boolean> before) {
+        productRepository.flush();
+        before.forEach(
+                (id, wasLow) -> publishIfLowStockChanged(getCategory(id), wasLow, productRepository.stockOf(id)));
+    }
+
+    private void publishIfLowStockChanged(ProductCategoryEntity category, boolean wasLow, long stock) {
+        boolean low = category.isLowStock(stock);
+        if (low != wasLow) {
+            events.publishEvent(
+                    new LowStockChangedEvent(category.getId(), category.getName(), category.getUnit(), stock, low));
+        }
     }
 
     private ProductCategory withStock(ProductCategoryEntity category) {
