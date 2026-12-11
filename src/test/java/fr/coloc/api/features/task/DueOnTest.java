@@ -2,6 +2,7 @@ package fr.coloc.api.features.task;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -35,6 +36,15 @@ class DueOnTest {
         // semaine de réinitialisation bi-hebdo : la période dure deux semaines
         assertThat(TaskCalendar.dueOn(Recurrence.BIWEEKLY, null, at(2026, 12, 7, 7)))
                 .isEqualTo(LocalDate.of(2026, 12, 20));
+    }
+
+    @Test
+    void aResetFiredSlightlyEarlyOpensTheNewPeriod() {
+        // réinitialisation hebdo du lundi 7 décembre 2026, déclenchée à 6h59:59,9 au lieu de 7h
+        Instant dueFrom = at(2026, 12, 7, 7).minusNanos(100_000_000).toInstant();
+
+        assertThat(TaskCalendar.dueOn(Recurrence.WEEKLY, null, dueFrom, at(2026, 12, 7, 10)))
+                .isEqualTo(LocalDate.of(2026, 12, 13));
     }
 
     @Test

@@ -118,11 +118,13 @@ final class TaskCalendar {
     /**
      * Jour où faire une tâche, vu depuis {@code now} : dans la période qui commence à son {@code dueFrom}, ou dans la
      * période en cours si elle n'a jamais été passée au suivant ({@code dueFrom} {@code null}). C'est le jour affiché
-     * par le front.
+     * par le front. Comme pour {@link #timing}, une réinitialisation déclenchée un peu avant son heure
+     * ({@link #RESET_TOLERANCE}) ouvre la période qui suit.
      */
     static LocalDate dueOn(
             Recurrence recurrence, @Nullable Integer preferredDayOfWeek, @Nullable Instant dueFrom, ZonedDateTime now) {
-        ZonedDateTime start = dueFrom != null ? dueFrom.atZone(now.getZone()) : previousReset(recurrence, now);
+        ZonedDateTime start =
+                dueFrom != null ? dueFrom.plus(RESET_TOLERANCE).atZone(now.getZone()) : previousReset(recurrence, now);
         return dueOn(recurrence, preferredDayOfWeek, start);
     }
 
