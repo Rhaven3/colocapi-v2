@@ -247,10 +247,12 @@ public class TaskService {
      * période en cours si elle n'a jamais été passée au suivant.
      */
     private Task toTask(TaskEntity task) {
-        ZonedDateTime now = ZonedDateTime.now(clock);
-        Instant dueFrom = task.getDueFrom();
-        ZonedDateTime start =
-                dueFrom != null ? dueFrom.atZone(now.getZone()) : TaskCalendar.previousReset(task.getRecurrence(), now);
-        return Task.from(task, TaskCalendar.dueOn(task.getRecurrence(), task.getPreferredDayOfWeek(), start));
+        return Task.from(
+                task,
+                TaskCalendar.dueOn(
+                        task.getRecurrence(),
+                        task.getPreferredDayOfWeek(),
+                        task.getDueFrom(),
+                        ZonedDateTime.now(clock)));
     }
 }
