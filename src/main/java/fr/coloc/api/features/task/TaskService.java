@@ -12,6 +12,7 @@ import fr.coloc.api.common.error.NotFoundException;
 import fr.coloc.api.features.roommate.RoommateLeavingEvent;
 import fr.coloc.api.features.roommate.RoommateService;
 import fr.coloc.api.features.task.models.AssignedTask;
+import fr.coloc.api.features.task.models.DueTask;
 import fr.coloc.api.features.task.models.Recurrence;
 import fr.coloc.api.features.task.models.Task;
 import fr.coloc.api.features.task.models.TaskDefinitionRequest;
@@ -59,6 +60,22 @@ public class TaskService {
                 .filter(task -> !task.isDone())
                 .sorted((a, b) -> Integer.compare(a.getId(), b.getId()))
                 .map(task -> assigned(task, now))
+                .toList();
+    }
+
+    /**
+     * Tâches non faites d'un colocataire à lui rappeler maintenant : à faire aujourd'hui ou en retard
+     * ({@link TaskCalendar#reminderDay}), par identifiant.
+     */
+    public List<DueTask> findDueFor(int roommateId) {
+        ZonedDateTime now = ZonedDateTime.now(clock);
+        return repository.findByAssigneeId(roommateId).stream()
+                .filter(task -> !task.isDone())
+                .sorted((a, b) -> Integer.compare(a.getId(), b.getId()))
+                .flatMap(task -> TaskCalendar.reminderDay(
+                        task.getRecurrence(), task.getPreferredDayOfWeek(), task.getDueFrom(), now)
+                        .map(dueOn -> new DueTask(task.getName(), dueOn))
+                        .stream())
                 .toList();
     }
 
@@ -247,10 +264,12 @@ public class TaskService {
      * période en cours si elle n'a jamais été passée au suivant.
      */
     private Task toTask(TaskEntity task) {
-        ZonedDateTime now = ZonedDateTime.now(clock);
-        Instant dueFrom = task.getDueFrom();
-        ZonedDateTime start =
-                dueFrom != null ? dueFrom.atZone(now.getZone()) : TaskCalendar.previousReset(task.getRecurrence(), now);
-        return Task.from(task, TaskCalendar.dueOn(task.getRecurrence(), task.getPreferredDayOfWeek(), start));
+        return Task.from(
+                task,
+                TaskCalendar.dueOn(
+                        task.getRecurrence(),
+                        task.getPreferredDayOfWeek(),
+                        task.getDueFrom(),
+                        ZonedDateTime.now(clock)));
     }
 }

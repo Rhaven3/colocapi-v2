@@ -10,9 +10,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Duration;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 
 import fr.coloc.api.ColocAccessTestConfiguration;
 import fr.coloc.api.TestcontainersConfiguration;
+import fr.coloc.api.bootstrap.DataSeeder;
 import fr.coloc.api.features.notification.models.Notification;
 import fr.coloc.api.features.notification.webpush.PushSender;
 import org.junit.jupiter.api.Test;
@@ -28,7 +31,11 @@ import org.springframework.test.web.servlet.MockMvc;
 /** Sans clés VAPID, l'API démarre et les notifications sont désactivées. */
 @SpringBootTest(properties = "coloc.access-code=" + ColocAccessTestConfiguration.ACCESS_CODE)
 @AutoConfigureMockMvc
-@Import({TestcontainersConfiguration.class, ColocAccessTestConfiguration.class})
+@Import({
+    TestcontainersConfiguration.class,
+    ColocAccessTestConfiguration.class,
+    NotificationDeliveryTest.ClockConfiguration.class
+})
 class NotificationsDisabledTest {
 
     @Autowired
@@ -39,6 +46,15 @@ class NotificationsDisabledTest {
 
     @Autowired
     JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    TaskReminderNotifier reminderNotifier;
+
+    @Autowired
+    MutableClock clock;
+
+    @Autowired
+    DataSeeder dataSeeder;
 
     @MockitoBean
     PushSender pushSender;
@@ -68,6 +84,20 @@ class NotificationsDisabledTest {
 
         verify(pushSender, after(300).never()).send(any());
         assertThat(jdbcTemplate.queryForObject("select count(*) from pending_notification", Integer.class))
+                .isZero();
+    }
+
+    @Test
+    void remindersLeaveNoTrace() throws Exception {
+        jdbcTemplate.execute("truncate table product, receipt, task, reminder, product_category, roommate cascade");
+        jdbcTemplate.execute("truncate table notification_log");
+        dataSeeder.seed();
+        // mardi 8 décembre 2026, 10h : l'heure d'envoi
+        clock.set(ZonedDateTime.of(2026, 12, 8, 10, 0, 0, 0, ZoneId.of("Europe/Paris")));
+        reminderNotifier.sendReminders();
+
+        verify(pushSender, after(300).never()).send(any());
+        assertThat(jdbcTemplate.queryForObject("select count(*) from notification_log", Integer.class))
                 .isZero();
     }
 }

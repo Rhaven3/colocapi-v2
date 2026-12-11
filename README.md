@@ -154,6 +154,7 @@ Notifications envoyées :
 | Notification | Quand | Destinataire | Contenu |
 |---|---|---|---|
 | Tâches à faire (`tasks-assigned`) | une tâche change d'assigné : rotation planifiée ou manuelle, création, réassignation, départ d'un colocataire | le nouvel assigné | **toutes** ses tâches non faites, regroupées (« En retard », « Cette semaine », « À partir de lundi »…) : la nouvelle remplace la précédente sans rien perdre ; gardée jusqu'à la prochaine réinitialisation de sa récurrence la plus courte |
+| Tâches du jour (`tasks-today`) | une fois par jour à 10 h, ou au redémarrage de l'API jusqu'à 20 h (journal `notification_log` : jamais deux fois le même jour) | l'assigné | ses tâches non quotidiennes à faire aujourd'hui (jour suggéré, sinon dernier jour de la période) puis en retard avec le nombre de jours (« Aujourd'hui : Aspirateur · En retard : Poubelles (2 j) ») ; rien s'il n'en a aucune ; gardée jusqu'à minuit |
 
 ## Développement
 

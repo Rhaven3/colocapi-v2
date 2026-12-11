@@ -80,6 +80,11 @@ public class NotificationService {
                 vapidKeys.orElseThrow(NotificationsDisabledException::new).publicKey());
     }
 
+    /** Notifications actives : clés VAPID configurées. */
+    public boolean isEnabled() {
+        return vapidKeys.isPresent();
+    }
+
     /** Notifie tous les appareils d'un colocataire. */
     @Transactional
     public void notifyRoommate(int roommateId, Notification notification) {

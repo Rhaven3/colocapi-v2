@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.Objects;
+import java.util.Optional;
 
 import fr.coloc.api.features.task.models.AssignedTask.Timing;
 import fr.coloc.api.features.task.models.Recurrence;
@@ -112,6 +113,33 @@ final class TaskCalendar {
                     .minusDays(1);
         }
         return start.toLocalDate().with(TemporalAdjusters.nextOrSame(DayOfWeek.of(preferredDayOfWeek)));
+    }
+
+    /**
+     * Jour où faire une tâche, vu depuis {@code now} : dans la période qui commence à son {@code dueFrom}, ou dans la
+     * période en cours si elle n'a jamais été passée au suivant ({@code dueFrom} {@code null}). C'est le jour affiché
+     * par le front. Comme pour {@link #timing}, une réinitialisation déclenchée un peu avant son heure
+     * ({@link #RESET_TOLERANCE}) ouvre la période qui suit.
+     */
+    static LocalDate dueOn(
+            Recurrence recurrence, @Nullable Integer preferredDayOfWeek, @Nullable Instant dueFrom, ZonedDateTime now) {
+        ZonedDateTime start =
+                dueFrom != null ? dueFrom.plus(RESET_TOLERANCE).atZone(now.getZone()) : previousReset(recurrence, now);
+        return dueOn(recurrence, preferredDayOfWeek, start);
+    }
+
+    /**
+     * Jour à rappeler d'une tâche non faite : son jour où la faire ({@link #dueOn(Recurrence, Integer, Instant,
+     * ZonedDateTime)}) s'il est aujourd'hui (tâche du jour) ou passé (en retard). Vide pour une tâche quotidienne,
+     * passée en avance ou dont le jour est encore à venir.
+     */
+    static Optional<LocalDate> reminderDay(
+            Recurrence recurrence, @Nullable Integer preferredDayOfWeek, @Nullable Instant dueFrom, ZonedDateTime now) {
+        if (recurrence == Recurrence.DAILY || (dueFrom != null && dueFrom.isAfter(now.toInstant()))) {
+            return Optional.empty();
+        }
+        LocalDate dueOn = dueOn(recurrence, preferredDayOfWeek, dueFrom, now);
+        return dueOn.isAfter(now.toLocalDate()) ? Optional.empty() : Optional.of(dueOn);
     }
 
     private static ZonedDateTime next(String cron, ZonedDateTime now) {

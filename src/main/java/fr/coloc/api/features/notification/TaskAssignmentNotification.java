@@ -73,7 +73,7 @@ final class TaskAssignmentNotification {
     }
 
     /** Coupe un corps trop long pour une notification, terminé par « … ». */
-    private static String fit(String body) {
+    static String fit(String body) {
         if (body.length() <= MAX_BODY_LENGTH) {
             return body;
         }

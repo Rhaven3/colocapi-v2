@@ -24,6 +24,7 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.Objects;
 
 import fr.coloc.api.bootstrap.DataSeeder;
+import fr.coloc.api.features.notification.TaskReminderScheduler;
 import fr.coloc.api.features.notification.webpush.VapidTestKeys;
 import fr.coloc.api.features.task.TaskService;
 import fr.coloc.api.features.task.models.Recurrence;
@@ -39,6 +40,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.support.CronExpression;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -76,6 +78,10 @@ class ApiIntegrationTest {
 
     @Autowired
     Clock clock;
+
+    /** Le rappel quotidien réel enverrait des notifications aux abonnements de test, à l'heure réelle. */
+    @MockitoBean
+    TaskReminderScheduler reminderScheduler;
 
     /** Chaque test repart d'une base contenant uniquement les données de départ (aucun produit, aucun ticket). */
     @BeforeEach
