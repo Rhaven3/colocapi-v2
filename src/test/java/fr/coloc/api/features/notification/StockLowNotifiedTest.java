@@ -255,4 +255,20 @@ class StockLowNotifiedTest {
         await(() -> held().size() == 2);
         assertThat(held()).containsExactly("0:stock-low-" + towels, "1:stock-low-" + sponges);
     }
+
+    @Test
+    void deletingTheCategoryRemovesItsHeldNotification() throws Exception {
+        subscribe(1);
+        buy(sponges, 5);
+        at(9, 22);
+        categoryService.consume(sponges, 5);
+        await(() -> held().equals(List.of("0:stock-low-" + sponges)));
+
+        categoryService.delete(sponges);
+
+        await(() -> held().isEmpty());
+        at(10, 10);
+        notificationService.sendPending();
+        sent(0);
+    }
 }

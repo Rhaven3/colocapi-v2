@@ -102,6 +102,7 @@ public class ProductCategoryService {
             throw new CategoryNotEmptyException(id, stock);
         }
         categoryRepository.delete(category);
+        events.publishEvent(new ProductCategoryDeletedEvent(id));
     }
 
     /**
