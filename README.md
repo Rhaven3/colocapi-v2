@@ -47,7 +47,7 @@ npx openapi-typescript ../colocapi-v2/target/openapi.json -o src/api/schema.d.ts
 | 🔒 `DELETE /api/product-categories/{id}` | suppression d'une catégorie sans stock (`422` sinon) |
 | `POST /api/product-categories/{id}/consumptions` | consommation de stock (`422` si stock insuffisant) |
 | `GET /api/products?categoryId=`, `GET /api/products/{id}` | lots en stock |
-| `POST /api/products` | achat : crée un lot et son ticket |
+| `POST /api/products` | achat : crée un lot et son ticket ; `buyerId` facultatif (achat assigné à personne) |
 | 🔒 `PATCH /api/products/{id}`, `DELETE /api/products/{id}` | correction du stock d'un lot (`categoryId`, `quantity`), retrait du lot (le ticket est gardé) |
 | `GET /api/receipts?roommateId=&from=&to=&page=&size=`, `GET /api/receipts/{id}` | tickets (paginés) |
 | 🔒 `PATCH /api/receipts/{id}`, `DELETE /api/receipts/{id}` | correction de l'achat (`priceCents`, `roommateId`, acheteur repris sur le lot en stock), annulation de l'achat (ticket + lot en stock) |

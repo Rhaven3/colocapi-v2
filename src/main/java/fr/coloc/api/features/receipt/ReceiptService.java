@@ -18,6 +18,7 @@ import fr.coloc.api.features.receipt.models.UpdateReceiptRequest;
 import fr.coloc.api.features.roommate.RoommateService;
 import fr.coloc.api.features.roommate.models.RoommateEntity;
 import jakarta.persistence.criteria.Predicate;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -112,9 +113,13 @@ public class ReceiptService {
                 .collect(Collectors.toMap(ReceiptEntity::getId, ReceiptEntity::getPriceCents));
     }
 
-    /** Enregistre le ticket d'un achat (appelé uniquement lors de la création d'un produit). */
+    /**
+     * Enregistre le ticket d'un achat (appelé uniquement lors de la création d'un produit).
+     *
+     * @param buyer {@code null} si l'achat n'est assigné à personne
+     */
     @Transactional
-    public UUID recordPurchase(UUID productId, RoommateEntity buyer, int priceCents, Instant purchasedAt) {
+    public UUID recordPurchase(UUID productId, @Nullable RoommateEntity buyer, int priceCents, Instant purchasedAt) {
         ReceiptEntity receipt = new ReceiptEntity(UUID.randomUUID(), productId, buyer, priceCents, purchasedAt);
         repository.save(receipt);
         return receipt.getId();

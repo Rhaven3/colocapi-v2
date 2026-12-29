@@ -2,6 +2,7 @@ package fr.coloc.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -33,6 +34,8 @@ import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -425,6 +428,30 @@ class ApiIntegrationTest {
                     .andExpect(jsonPath("$.lowStock").value(false));
         }
 
+        /** « Non assigné » : produit que personne n'a avancé, avec {@code buyerId} absent ou {@code null}. */
+        @ParameterizedTest
+        @ValueSource(strings = {"", "\"buyerId\":null,"})
+        void purchaseWithoutBuyerCreatesUnassignedLotAndReceipt(String buyer) throws Exception {
+            String body = mvc.perform(post("/api/products")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"categoryId\":3,\"quantity\":6," + buyer + "\"priceCents\":499}"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.buyerId").value(nullValue()))
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString();
+
+            String receiptId = jsonMapper.readTree(body).get("receiptId").asString();
+            mvc.perform(get("/api/receipts/" + receiptId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.roommateId").value(nullValue()))
+                    .andExpect(jsonPath("$.priceCents").value(499));
+
+            mvc.perform(get("/api/product-categories/3"))
+                    .andExpect(jsonPath("$.stock").value(6))
+                    .andExpect(jsonPath("$.stockValueCents").value(499));
+        }
+
         @Test
         void filterByCategory() throws Exception {
             buy(1, 4, 1, 300);
@@ -438,7 +465,7 @@ class ApiIntegrationTest {
         void invalidBodyListsFieldErrors() throws Exception {
             mvc.perform(post("/api/products")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"categoryId\":3,\"quantity\":0}"))
+                            .content("{\"categoryId\":3,\"quantity\":0,\"buyerId\":0}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.type").value("urn:coloc:problem:validation"))
                     .andExpect(jsonPath("$.errors", hasSize(3)))

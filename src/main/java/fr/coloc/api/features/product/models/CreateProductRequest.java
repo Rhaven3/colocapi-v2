@@ -3,6 +3,7 @@ package fr.coloc.api.features.product.models;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import org.jspecify.annotations.Nullable;
 
 @Schema(name = "CreateProduct", description = "Achat d'un lot de produit")
 public record CreateProductRequest(
@@ -12,7 +13,12 @@ public record CreateProductRequest(
         @Schema(example = "6", requiredMode = Schema.RequiredMode.REQUIRED) @NotNull @Min(1)
         Integer quantity,
 
-        @Schema(example = "2", requiredMode = Schema.RequiredMode.REQUIRED) @NotNull @Min(1)
+        @Schema(
+                description = "Acheteur ; absent ou `null` si l'achat n'est assigné à personne",
+                types = {"integer", "null"},
+                example = "2")
+        @Min(1)
+        @Nullable
         Integer buyerId,
 
         @Schema(

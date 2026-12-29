@@ -22,7 +22,7 @@ public class ReceiptEntity extends AssignedIdEntity<UUID> {
     /** Pas d'association : le lot peut avoir été consommé (et supprimé) depuis l'achat. */
     private UUID productId;
 
-    /** {@code null} si l'acheteur a quitté la coloc depuis. */
+    /** {@code null} si l'achat n'est assigné à personne, ou si l'acheteur a quitté la coloc. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "roommate_id")
     private @Nullable RoommateEntity roommate;
@@ -32,7 +32,8 @@ public class ReceiptEntity extends AssignedIdEntity<UUID> {
 
     protected ReceiptEntity() {}
 
-    public ReceiptEntity(UUID id, UUID productId, RoommateEntity roommate, int priceCents, Instant purchasedAt) {
+    public ReceiptEntity(
+            UUID id, UUID productId, @Nullable RoommateEntity roommate, int priceCents, Instant purchasedAt) {
         this.id = id;
         this.productId = productId;
         this.roommate = roommate;

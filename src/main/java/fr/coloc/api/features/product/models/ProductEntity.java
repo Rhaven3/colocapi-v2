@@ -27,7 +27,7 @@ public class ProductEntity extends AssignedIdEntity<UUID> {
 
     private int quantity;
 
-    /** {@code null} si l'acheteur a quitté la coloc depuis. */
+    /** {@code null} si l'achat n'est assigné à personne, ou si l'acheteur a quitté la coloc. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "buyer_id")
     private @Nullable RoommateEntity buyer;
@@ -41,7 +41,7 @@ public class ProductEntity extends AssignedIdEntity<UUID> {
             UUID id,
             ProductCategoryEntity category,
             int quantity,
-            RoommateEntity buyer,
+            @Nullable RoommateEntity buyer,
             Instant purchasedAt,
             @Nullable UUID receiptId) {
         this.id = id;
