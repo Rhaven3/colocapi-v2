@@ -64,7 +64,8 @@ public class ProductService {
     public Product create(CreateProductRequest request) {
         ProductCategoryEntity category = categoryService.getReference(request.categoryId());
         Map<Integer, Boolean> lowStock = categoryService.lowStockOf(Set.of(request.categoryId()));
-        RoommateEntity buyer = roommateService.getReference(request.buyerId());
+        Integer buyerId = request.buyerId();
+        RoommateEntity buyer = buyerId == null ? null : roommateService.getReference(buyerId);
 
         UUID productId = UUID.randomUUID();
         Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);

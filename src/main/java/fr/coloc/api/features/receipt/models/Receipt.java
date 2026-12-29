@@ -15,7 +15,8 @@ public record Receipt(
         UUID productId,
 
         @Schema(
-                description = "Acheteur ; `null` s'il a quitté la coloc depuis",
+                description =
+                        "Acheteur ; `null` si l'achat n'est assigné à personne, ou si l'acheteur a quitté la coloc",
                 example = "2",
                 types = {"integer", "null"})
         @Nullable
